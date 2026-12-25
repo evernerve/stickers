@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -378,27 +379,118 @@ Future<void> deleteStickerFiles(Sticker sticker) async {
 /// deleting if the app stopped first.
 const _trashPrefix = ".trash_";
 
+/// A pack that was removed from [packs], whose files are kept until it's either [restore]d or deleted for good.
+class TrashedPack {
+  TrashedPack._(this.pack, this._index, this._directory);
+
+  final StickerPack pack;
+
+  /// Where the pack was in [packs].
+  final int _index;
+
+  /// Where its files are meanwhile, if it had any.
+  final Directory? _directory;
+
+  /// Puts the pack back where it was, and saves the packs.
+  Future<void> restore() async {
+    await _directory?.rename(pack.directory);
+    packs.insert(min(_index, packs.length), pack);
+    await savePacks(packs);
+    // They may have been deleted together with those of another pack.
+    StickerPreviews.createAll([pack]);
+  }
+
+  /// Deletes the files of the pack, and removes it from WhatsApp.
+  Future<void> delete() async {
+    try {
+      await _directory?.delete(recursive: true);
+    } catch (e) {
+      debugPrint("Failed to delete pack directory: $e");
+    }
+    await StickerPreviews.retain(packs);
+    try {
+      await WhatsappStickers.removeStickerPack(pack.id);
+    } catch (e) {
+      debugPrint("Couldn't remove ${pack.id} from WhatsApp: $e");
+    }
+  }
+}
+
+/// Removes [toTrash] from [packs] and saves the packs.
+///
+/// If the app stops before they are restored or deleted, [cleanUpPacks] deletes them the next time.
+Future<List<TrashedPack>> trashPacks(List<StickerPack> toTrash) async {
+  // Right away, as moving the files takes a while, during which lists must not show them.
+  final indices = {
+    for (final (i, pack) in packs.indexed)
+      if (toTrash.contains(pack)) pack: i,
+  };
+  packs.removeWhere(toTrash.contains);
+  await cleanUpFinished();
+  await savePacks(packs);
+  final trashed = <TrashedPack>[];
+  // In the order of their indices, which are then right when restoring them one after the other.
+  for (final MapEntry(key: pack, value: index) in indices.entries) {
+    Directory? trash;
+    try {
+      final dir = Directory(pack.directory);
+      // Renamed, so a new pack can't get files of this one.
+      if (await dir.exists()) trash = await dir.rename("$packsDir/$_trashPrefix${uid()}");
+    } catch (e) {
+      debugPrint("Failed to move pack directory: $e");
+    }
+    trashed.add(TrashedPack._(pack, index, trash));
+  }
+  return trashed;
+}
+
 /// Removes [pack] from [packs] and WhatsApp, saves the packs, then deletes its files.
 Future<void> deletePack(StickerPack pack) async {
+  for (final trashed in await trashPacks([pack])) {
+    await trashed.delete();
+  }
+}
+
+/// Stickers that were removed from [pack], whose files are kept until they are either [restore]d or deleted for good.
+class TrashedStickers {
+  TrashedStickers._(this.pack, this._stickers, this._trayIcon);
+
+  final StickerPack pack;
+
+  /// By their index in the pack, in ascending order.
+  final Map<int, Sticker> _stickers;
+
+  /// The tray icon of the pack if it was one of the stickers, as in older versions.
+  final String? _trayIcon;
+
+  int get count => _stickers.length;
+
+  /// Puts the stickers back where they were, and saves the packs.
+  ///
+  /// Does nothing if stickers added meanwhile don't leave enough space.
+  Future<void> restore() async {
+    if (pack.stickers.length + _stickers.length > 30) return;
+    _stickers.forEach((index, sticker) => pack.stickers.insert(min(index, pack.stickers.length), sticker));
+    pack.trayIcon ??= _trayIcon;
+    await pack.onEdit();
+  }
+
+  Future<void> delete() => Future.wait(_stickers.values.map(deleteStickerFiles));
+}
+
+/// Removes the stickers at [indices] from [pack], and saves the packs.
+///
+/// If the app stops before they are restored or deleted, [cleanUpPacks] deletes their files the next time.
+Future<TrashedStickers> trashStickers(StickerPack pack, Iterable<int> indices) async {
+  final stickers = {for (final index in indices.toList()..sort()) index: pack.stickers[index]};
+  pack.stickers.removeWhere(stickers.containsValue);
+  final hasTray = stickers.values.any((sticker) => sticker.source == pack.trayIcon);
+  final trashed = TrashedStickers._(pack, stickers, hasTray ? pack.trayIcon : null);
+  if (hasTray) pack.trayIcon = null;
+  // It would delete the files.
   await cleanUpFinished();
-  packs.remove(pack);
-  await savePacks(packs);
-  try {
-    final dir = Directory(pack.directory);
-    if (await dir.exists()) {
-      // Renamed first, so a new pack can't get files of this one if deleting fails.
-      final trash = await dir.rename("$packsDir/$_trashPrefix${uid()}");
-      await trash.delete(recursive: true);
-    }
-  } catch (e) {
-    debugPrint("Failed to delete pack directory: $e");
-  }
-  await StickerPreviews.retain(packs);
-  try {
-    await WhatsappStickers.removeStickerPack(pack.id);
-  } catch (e) {
-    debugPrint("Couldn't remove ${pack.id} from WhatsApp: $e");
-  }
+  await pack.onEdit();
+  return trashed;
 }
 
 /// Makes [id] unique among the packs and the pack directories, and valid for WhatsApp.

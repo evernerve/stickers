@@ -12,6 +12,7 @@ import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/widgets/pack_mosaic.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,8 +85,14 @@ void main() {
       ),
     );
     double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    // Next to each other.
+    double left(String title) => tester.getTopLeft(find.text(title)).dx;
+    expect(top("Beta"), top("Alpha"));
+    expect(left("Beta"), lessThan(left("Alpha")));
+
+    await tester.tap(find.byIcon(Icons.view_agenda_outlined));
+    await tester.pumpAndSettle();
     expect(top("Beta"), lessThan(top("Alpha")));
-    final cardDistance = top("Alpha") - top("Beta");
 
     await tester.tap(find.byIcon(Icons.sort));
     await tester.pumpAndSettle();
@@ -95,9 +102,9 @@ void main() {
     // The order of the user is kept.
     expect(packs.first.title, "Beta");
 
-    await tester.tap(find.byIcon(Icons.view_list));
+    await tester.tap(find.byIcon(Icons.grid_view));
     await tester.pumpAndSettle();
-    expect(top("Beta") - top("Alpha"), lessThan(cardDistance));
+    expect(left("Alpha"), lessThan(left("Beta")));
 
     await tester.longPress(find.text("Alpha"));
     await tester.pumpAndSettle();
@@ -110,5 +117,23 @@ void main() {
     await tester.tap(find.text("Confirm"));
     await tester.pumpAndSettle();
     expect(removed, unorderedEquals(["Alpha", "Beta"]));
+
+    await tester.longPress(find.text("Alpha"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Change author"));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), "me");
+    await tester.tap(find.text("Confirm"));
+    await tester.pumpAndSettle();
+    expect({for (final pack in packs) pack.title: pack.author}, {"Alpha": "me", "Beta": "a"});
+  });
+
+  test("a mosaic shows 16 stickers, which don't change", () {
+    final large = pack("a", 30, 2020, 2020);
+    expect(PackMosaic.choose(large).toSet(), hasLength(16));
+    expect(PackMosaic.choose(large), PackMosaic.choose(large));
+    expect(PackMosaic.choose(pack("b", 3, 2020, 2020)), hasLength(3));
   });
 }

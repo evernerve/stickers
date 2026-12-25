@@ -22,6 +22,7 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/adjust_cutout_page.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
@@ -211,26 +212,43 @@ class _EditPageState extends State<EditPage> {
   }
 
   Future<void> _cropBackground() async {
-    final path = await Navigator.of(context).push<String>(
+    final result = await Navigator.of(context).push<CropResult>(
       MaterialPageRoute(
         builder: (_) => CropPage(
           pack: widget.pack,
           index: widget.index,
           imagePath: _source.path,
+          backgroundPath: _sourceWithBackground?.path,
           returnFile: true,
         ),
       ),
     );
-    if (path == null) return;
+    if (result == null) return;
+    // Deleted at the end.
+    if (result.background != null) _temporarySources.add(result.background!);
     if (!mounted) {
-      File(path).delete().ignore();
+      result.image.delete().ignore();
+      result.background?.delete().ignore();
       return;
     }
     setState(() {
-      _changeSource(File(path));
-      // It would undo the crop too.
-      _sourceWithBackground = null;
+      _changeSource(result.image);
+      _sourceWithBackground = result.background;
     });
+  }
+
+  Future<void> _adjustCutout() async {
+    final file = await AdjustCutoutPage.open(
+      context,
+      original: _sourceWithBackground!.path,
+      cutout: _source.path,
+    );
+    if (file == null) return;
+    if (mounted) {
+      setState(() => _changeSource(file));
+    } else {
+      file.delete().ignore();
+    }
   }
 
   Future<void> _toggleBackground() async {
@@ -250,7 +268,8 @@ class _EditPageState extends State<EditPage> {
         return;
       }
       _sourceWithBackground = _source;
-      _changeSource(cutout.file);
+      setState(() => _changeSource(cutout.file));
+      await _adjustCutout();
     } catch (error) {
       debugPrint("Couldn't remove the background: $error");
       if (mounted) showBackgroundRemovalError(context, error);
@@ -466,11 +485,15 @@ class _EditPageState extends State<EditPage> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: FilledButton.tonalIcon(
-                            onPressed: _isBusy ? null : _toggleBackground,
+                            onPressed: _isBusy
+                                ? null
+                                : _sourceWithBackground == null
+                                ? _toggleBackground
+                                : _adjustCutout,
                             label: Text(
                               _sourceWithBackground == null
                                   ? AppLocalizations.of(context)!.removeBackground
-                                  : AppLocalizations.of(context)!.restoreBackground,
+                                  : AppLocalizations.of(context)!.adjustCutout,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -479,9 +502,17 @@ class _EditPageState extends State<EditPage> {
                                     dimension: 18,
                                     child: CircularProgressIndicator(strokeWidth: 2),
                                   )
-                                : const Icon(Icons.auto_fix_high),
+                                : Icon(_sourceWithBackground == null ? Icons.auto_fix_high : Icons.brush),
                           ),
                         ),
+                        if (_sourceWithBackground != null) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: AppLocalizations.of(context)!.restoreBackground,
+                            onPressed: _isBusy ? null : _toggleBackground,
+                            icon: const Icon(Icons.settings_backup_restore),
+                          ),
+                        ],
                       ],
                     ),
                 ],
@@ -658,16 +689,17 @@ class _EditPageState extends State<EditPage> {
 
             var doneButton = Row(
               children: [
-                if (_editsExistingSticker)
+                // Not possible in a full pack.
+                if (_editsExistingSticker && widget.pack.stickers.length < 30)
                   FilledButton.tonal(
                     onPressed: _isBusy
                         ? null
                         : () async {
-                            await addSticker(context, replace: true);
+                            await addSticker(context);
                           },
-                    child: Text(AppLocalizations.of(context)!.replace),
+                    child: Text(AppLocalizations.of(context)!.saveAsNew),
                   ),
-                if (_editsExistingSticker)
+                if (_editsExistingSticker && widget.pack.stickers.length < 30)
                   SizedBox(
                     width: 16,
                   ),
@@ -677,9 +709,13 @@ class _EditPageState extends State<EditPage> {
                     onPressed: _isBusy
                         ? null
                         : () async {
-                            await addSticker(context);
+                            await addSticker(context, replace: _editsExistingSticker);
                           },
-                    label: Text(AppLocalizations.of(context)!.addToPack),
+                    label: Text(
+                      _editsExistingSticker
+                          ? AppLocalizations.of(context)!.saveSticker
+                          : AppLocalizations.of(context)!.addToPack,
+                    ),
                   ),
                 ),
               ],

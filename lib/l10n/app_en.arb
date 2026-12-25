@@ -208,6 +208,14 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "changeAuthorDescription": "People you send stickers to can see the author. Add the packs to WhatsApp again afterwards to update them there.",
+  "changeAuthor": "Change author",
+  "brushHint": "The eraser removes, the brush brings back. Zoom with two fingers.",
+  "brushRestore": "Brush",
+  "brushErase": "Eraser",
+  "adjustCutout": "Adjust cutout",
+  "saveAsNew": "Save as new",
+  "saveSticker": "Save",
   "stickerCount": "{count, plural, =1{1 sticker} other{{count} stickers}}",
   "@stickerCount": {
     "placeholders": {

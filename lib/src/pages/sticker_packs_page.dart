@@ -1,5 +1,6 @@
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/pack_order.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
+import 'package:stickers/src/dialogs/change_author_dialog.dart';
 import 'package:stickers/src/dialogs/create_pack_dialog.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -104,6 +106,21 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     if (isRemoved && mounted) setState(_selectedPacks.clear);
   }
 
+  Future<void> _changeAuthorOfSelected() async {
+    final author = await showDialog<String>(
+      context: context,
+      builder: (_) => ChangeAuthorDialog(_selectedPacks.first.author),
+    );
+    if (author == null) return;
+    for (final pack in _selectedPacks) {
+      pack
+        ..author = author
+        ..markEdited();
+    }
+    if (mounted) setState(_selectedPacks.clear);
+    await savePacks(packs);
+  }
+
   Widget _buildSortMenu() {
     final l10n = AppLocalizations.of(context)!;
     final order = settings.packOrder.value;
@@ -174,7 +191,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
   @override
   Widget build(BuildContext context) {
     _shown = sortPacks(packs, settings.packOrder.value, reversed: settings.packOrderReversed.value);
-    final isCompact = settings.compactPacks.value;
+    final isGrid = settings.packGrid.value;
     final bool allSelected = packs.isNotEmpty && _selectedPacks.length == packs.length;
 
     return PopScope(
@@ -237,6 +254,10 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                       child: Text(AppLocalizations.of(context)!.removeFromWhatsapp),
                     ),
                     PopupMenuItem(
+                      value: _changeAuthorOfSelected,
+                      child: Text(AppLocalizations.of(context)!.changeAuthor),
+                    ),
+                    PopupMenuItem(
                       value: _exportSelectedPacks,
                       child: Text(AppLocalizations.of(context)!.exportSelected),
                     ),
@@ -260,11 +281,11 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   ),
                 if (packs.isNotEmpty)
                   IconButton(
-                    tooltip: isCompact
-                        ? AppLocalizations.of(context)!.cardView
-                        : AppLocalizations.of(context)!.listView,
-                    onPressed: () => setState(() => settings.compactPacks.value = !isCompact),
-                    icon: Icon(isCompact ? Icons.view_agenda_outlined : Icons.view_list),
+                    tooltip: isGrid
+                        ? AppLocalizations.of(context)!.listView
+                        : AppLocalizations.of(context)!.cardView,
+                    onPressed: () => setState(() => settings.packGrid.value = !isGrid),
+                    icon: Icon(isGrid ? Icons.view_agenda_outlined : Icons.grid_view),
                   ),
                 if (packs.length > 1) _buildSortMenu(),
                 IconButton(
@@ -353,8 +374,8 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                     if (_selectedPacks.contains(pack)) i,
                 },
                 onSelectionChanged: _setPackSelection,
-                child: ListView.separated(
-                  separatorBuilder: (context, index) => Container(),
+                child: _buildPackList(
+                  isGrid: isGrid,
                   itemBuilder: (context, index) {
                     // The packs can change before the callbacks are called.
                     final pack = _shown[index];
@@ -367,7 +388,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                         () {
                           setState(() {});
                         },
-                        isCompact: isCompact,
+                        isInGrid: isGrid,
                         isSelectionMode: _isSelectionMode,
                         isSelected: _selectedPacks.contains(pack),
                         onToggleSelect: () => _togglePackSelection(pack),
@@ -375,10 +396,34 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                       ),
                     );
                   },
-                  itemCount: _shown.length,
                 ),
               ),
       ),
+    );
+  }
+
+  Widget _buildPackList({required bool isGrid, required IndexedWidgetBuilder itemBuilder}) {
+    if (!isGrid) return ListView.builder(itemCount: _shown.length, itemBuilder: itemBuilder);
+    const padding = 12.0;
+    const spacing = 10.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = max(2, constraints.maxWidth ~/ 220);
+        final width = (constraints.maxWidth - 2 * padding - (columns - 1) * spacing) / columns;
+        return GridView.builder(
+          // The last ones can be scrolled above the buttons.
+          padding: const EdgeInsets.fromLTRB(padding, padding, padding, 88),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+            // The stickers are square, and the title is below them.
+            mainAxisExtent: width + MediaQuery.textScalerOf(context).scale(20) + 12,
+          ),
+          itemCount: _shown.length,
+          itemBuilder: itemBuilder,
+        );
+      },
     );
   }
 

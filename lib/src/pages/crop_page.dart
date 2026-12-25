@@ -7,6 +7,7 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/adjust_cutout_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
@@ -18,9 +19,11 @@ class CropPage extends StatefulWidget {
   final String imagePath;
   final bool returnCrop;
 
-  /// Whether to return the path of a file with the cropped image, which the caller must delete, instead of opening the
-  /// editor.
+  /// Whether to return a [CropResult], whose files the caller must delete, instead of opening the editor.
   final bool returnFile;
+
+  /// The image before its background was removed, if it was. Cropped in the same way for [returnFile].
+  final String? backgroundPath;
 
   const CropPage({
     required this.pack,
@@ -28,6 +31,7 @@ class CropPage extends StatefulWidget {
     required this.imagePath,
     this.returnCrop = false,
     this.returnFile = false,
+    this.backgroundPath,
     super.key,
   });
 
@@ -110,6 +114,7 @@ class _CropPageState extends State<CropPage> {
       }
       _cutout = cutout;
       _useCutout = true;
+      await _adjustCutout();
     } catch (error) {
       debugPrint("Couldn't remove the background: $error");
       if (!mounted) return;
@@ -117,6 +122,18 @@ class _CropPageState extends State<CropPage> {
     } finally {
       if (mounted) setState(() => _removingBackground = false);
     }
+  }
+
+  Future<void> _adjustCutout() async {
+    final previous = _cutout!;
+    final file = await AdjustCutoutPage.open(context, original: widget.imagePath, cutout: previous.file.path);
+    if (file == null) return;
+    if (!mounted) {
+      file.delete().ignore();
+      return;
+    }
+    setState(() => _cutout = (file: file, size: previous.size));
+    previous.file.delete().ignore();
   }
 
   void _rotate(int quarterTurns) {
@@ -190,6 +207,12 @@ class _CropPageState extends State<CropPage> {
                           ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
                           : const Icon(Icons.auto_fix_high),
                     ),
+                    if (_useCutout)
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.adjustCutout,
+                        onPressed: _removingBackground || _saving ? null : _adjustCutout,
+                        icon: const Icon(Icons.brush),
+                      ),
                   ],
                 ),
                 SizedBox(height: 4),
@@ -243,7 +266,7 @@ class _CropPageState extends State<CropPage> {
                       child: FilledButton(
                         onPressed: _saving || _removingBackground || _imageSize == null ? null : _onDone,
                         child: Text(
-                          widget.returnCrop || widget.returnFile
+                          widget.returnCrop
                               ? AppLocalizations.of(context)!.saveCrop
                               : AppLocalizations.of(context)!.done,
                         ),
@@ -283,10 +306,25 @@ class _CropPageState extends State<CropPage> {
       if (!mounted) return;
       final output = await saveTemp(cropped, "png");
       if (widget.returnFile) {
+        final backgroundPath = cutout == null ? widget.backgroundPath : widget.imagePath;
+        File? background;
+        if (backgroundPath != null) {
+          background = await saveTemp(
+            await cropStickerFile(
+              crop,
+              backgroundPath,
+              _quarterTurns % 4 * 90.0,
+              stretch: _stretch,
+              lossless: true,
+            ),
+            "png",
+          );
+        }
         if (mounted) {
-          Navigator.of(context).pop(output.path);
+          Navigator.of(context).pop<CropResult>((image: output, background: background));
         } else {
           await output.delete();
+          await background?.delete();
         }
         return;
       }
@@ -321,6 +359,9 @@ class _CropPageState extends State<CropPage> {
     }
   }
 }
+
+/// A cropped image, and the same with its background if that was removed.
+typedef CropResult = ({File image, File? background});
 
 /// Explains why [removeBackground] threw [error].
 void showBackgroundRemovalError(BuildContext context, Object error) {

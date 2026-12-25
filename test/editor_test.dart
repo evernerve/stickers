@@ -10,6 +10,7 @@ import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/adjust_cutout_page.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
 import 'package:stickers/src/settings/settings.dart';
@@ -91,27 +92,114 @@ void main() {
     expect(find.text("Hello"), findsNWidgets(2));
   });
 
-  testWidgets("the background can be removed and restored", (tester) async {
+  /// Files are copied instead of being changed by Android.
+  void mockAndroid() {
     messenger.setMockMethodCallHandler(const MethodChannel("de.loicezt.stickers/methods"), (call) async {
+      if (call.method == "encodeWebp") return Uint8List.fromList([1, 2, 3]);
       if (call.method != "removeBackground") return null;
       final args = call.arguments as Map;
       File(args["source"] as String).copySync(args["target"] as String);
       return null;
     });
+    messenger.setMockMethodCallHandler(const MethodChannel("com.fluttercandies/image_editor"), (call) async {
+      return File("$packsDir/sticker.png").readAsBytesSync();
+    });
+  }
+
+  /// The color in the middle of the image in [file].
+  Future<Color> centerOf(WidgetTester tester, File file) async => (await tester.runAsync(() async {
+    final codec = await ui.instantiateImageCodec(file.readAsBytesSync());
+    final image = (await codec.getNextFrame()).image;
+    final data = (await image.toByteData())!;
+    final offset = (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
+    return Color.fromARGB(
+      data.getUint8(offset + 3),
+      data.getUint8(offset),
+      data.getUint8(offset + 1),
+      data.getUint8(offset + 2),
+    );
+  }))!;
+
+  testWidgets("the background can be removed, adjusted and restored", (tester) async {
+    mockAndroid();
     await openEditor(tester);
     await tester.tap(find.byIcon(Icons.auto_fix_high));
     await settle(tester);
-    expect(find.text("Restore background"), findsOneWidget);
-    await tester.tap(find.text("Restore background"));
+    // Opens on its own the first time.
+    expect(find.byType(AdjustCutoutPage), findsOneWidget);
+    await tester.tap(find.text("Done"));
+    await settle(tester);
+    expect(find.byType(AdjustCutoutPage), findsNothing);
+    expect(find.text("Adjust cutout"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.settings_backup_restore));
     await settle(tester);
     expect(find.text("Remove background"), findsOneWidget);
   });
 
-  testWidgets("the crop page is opened", (tester) async {
+  testWidgets("cutouts can be erased and brought back", (tester) async {
     await openEditor(tester);
+    final path = "$packsDir/sticker.png";
+    File? result;
+    Future<void> open() async {
+      result = null;
+      AdjustCutoutPage.open(
+        tester.element(find.byType(EditPage)),
+        original: path,
+        cutout: path,
+      ).then((file) => result = file);
+      await settle(tester);
+    }
+
+    final canvas = find.byWidgetPredicate((widget) => widget is Listener && widget.onPointerCancel != null).last;
+    await open();
+    await tester.tapAt(tester.getCenter(canvas));
+    await tester.pump();
+    await tester.tap(find.text("Done"));
+    await settle(tester);
+    expect((await centerOf(tester, result!)).a, 0);
+
+    await open();
+    await tester.tapAt(tester.getCenter(canvas));
+    await tester.pump();
+    await tester.tap(find.text("Brush"));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(canvas));
+    await tester.pump();
+    await tester.tap(find.text("Done"));
+    await settle(tester);
+    expect((await centerOf(tester, result!)).a, 1);
+
+    // Two fingers zoom instead of drawing.
+    await open();
+    final center = tester.getCenter(canvas);
+    final first = await tester.startGesture(center - const Offset(20, 0));
+    final second = await tester.startGesture(center + const Offset(20, 0));
+    await second.moveBy(const Offset(60, 0));
+    await first.up();
+    await second.up();
+    await tester.pump();
+    await tester.tap(find.text("Done"));
+    await settle(tester);
+    expect(result, isNull);
+  });
+
+  testWidgets("saving a cropped sticker replaces it", (tester) async {
+    mockAndroid();
+    await openEditor(tester);
+    final previous = packs.single.stickers.single.source;
     await tester.tap(find.text("Crop"));
     await settle(tester);
     expect(find.byType(CropPage), findsOneWidget);
+    await tester.tap(find.text("Done"));
+    await settle(tester);
+    expect(find.byType(CropPage), findsNothing);
+    await tester.tap(find.text("Save"));
+    await settle(tester);
+    await settle(tester);
     expect(tester.takeException(), isNull);
+    final sticker = packs.single.stickers.single;
+    expect(sticker.source, isNot(previous));
+    expect(File(sticker.source).readAsBytesSync(), [1, 2, 3]);
+    expect(find.byType(EditPage), findsNothing);
   });
 }

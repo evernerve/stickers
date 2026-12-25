@@ -10,6 +10,7 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
+import 'package:stickers/src/widgets/pack_mosaic.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
 class StickerPackPreviewCard extends StatefulWidget {
@@ -20,8 +21,8 @@ class StickerPackPreviewCard extends StatefulWidget {
   final VoidCallback? onToggleSelect;
   final VoidCallback? onLongPress;
 
-  /// Only shows the icon and title, to fit more packs on the screen.
-  final bool isCompact;
+  /// Whether it's shown in a grid, with its title below some of its stickers.
+  final bool isInGrid;
 
   const StickerPackPreviewCard(
     this.pack,
@@ -31,7 +32,7 @@ class StickerPackPreviewCard extends StatefulWidget {
     this.isSelected = false,
     this.onToggleSelect,
     this.onLongPress,
-    this.isCompact = false,
+    this.isInGrid = false,
   });
 
   @override
@@ -51,6 +52,35 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
   void _open() {
     _page = StickerPackPage(widget.pack, widget.deleteCallback);
     _containerKey.currentState!.openContainer();
+  }
+
+  Widget _buildGridContent(int count) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(padding: const EdgeInsets.all(8), child: PackMosaic(widget.pack)),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.pack.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text("$count", style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -80,19 +110,14 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
           }
         },
         onLongPress: widget.onLongPress,
-        child: Column(
+        child: widget.isInGrid ? _buildGridContent(stickers.length) : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
               title: Text(widget.pack.title),
-              visualDensity: widget.isCompact ? VisualDensity.compact : null,
               subtitle: Opacity(
                 opacity: .8,
-                child: Text(
-                  widget.isCompact
-                      ? AppLocalizations.of(context)!.stickerCount(stickers.length)
-                      : widget.pack.author,
-                ),
+                child: Text(widget.pack.author),
               ),
               leading: !hasValidTray
                   ? null
@@ -110,10 +135,10 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                       clipBehavior: Clip.antiAlias,
                       child: StickerThumbnail(
                         file: File(trayPath),
-                        targetSize: widget.isCompact ? 40 : 48,
+                        targetSize: 48,
                       ),
                     ),
-              trailing: widget.isSelectionMode || widget.isCompact
+              trailing: widget.isSelectionMode
                   ? null
                   : Row(
                       mainAxisSize: MainAxisSize.min,
@@ -153,50 +178,49 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                       ],
                     ),
             ),
-            if (!widget.isCompact)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onLongPress: widget.onLongPress,
-                onTap: widget.isSelectionMode ? widget.onToggleSelect : null,
-                child: IgnorePointer(
-                  ignoring: widget.isSelectionMode,
-                  child: Container(
-                    height: 100,
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemBuilder: (context, index) {
-                        final sticker = stickers[index];
-                        return Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Container(
-                            width: 84,
-                            height: 84,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(defaultBorderRadius),
-                              boxShadow: [
-                                BoxShadow(
-                                  offset: const Offset(1, 1),
-                                  blurRadius: 3,
-                                  color: Theme.of(context).brightness == Brightness.light
-                                      ? Colors.black26
-                                      : Colors.black12,
-                                ),
-                              ],
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: StickerThumbnail(
-                              file: File(sticker.source),
-                              targetSize: 84,
-                            ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: widget.onLongPress,
+              onTap: widget.isSelectionMode ? widget.onToggleSelect : null,
+              child: IgnorePointer(
+                ignoring: widget.isSelectionMode,
+                child: Container(
+                  height: 100,
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemBuilder: (context, index) {
+                      final sticker = stickers[index];
+                      return Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(defaultBorderRadius),
+                            boxShadow: [
+                              BoxShadow(
+                                offset: const Offset(1, 1),
+                                blurRadius: 3,
+                                color: Theme.of(context).brightness == Brightness.light
+                                    ? Colors.black26
+                                    : Colors.black12,
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                      itemCount: stickers.length,
-                    ),
+                          clipBehavior: Clip.antiAlias,
+                          child: StickerThumbnail(
+                            file: File(sticker.source),
+                            targetSize: 84,
+                          ),
+                        ),
+                      );
+                    },
+                    itemCount: stickers.length,
                   ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -204,7 +228,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
 
     return RepaintBoundary(
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.isCompact ? 3 : 8),
+        padding: widget.isInGrid ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: OpenContainer(
           key: _containerKey,
           tappable: false,

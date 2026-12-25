@@ -69,8 +69,8 @@ class Settings {
   late final packOrder = _enum("packOrder", PackOrder.values, PackOrder.manual);
   late final packOrderReversed = _bool("packOrderReversed", false);
 
-  /// Whether packs are shown in rows without their stickers.
-  late final compactPacks = _bool("compactPacks", false);
+  /// Whether packs are shown in a grid, instead of one below the other.
+  late final packGrid = _bool("packGrid", true);
 
   /// The version of each pack that WhatsApp got last, by its id.
   late final _sentVersions = Map<String, String>.from(jsonDecode(_prefs.getString("sentVersions") ?? "{}") as Map);

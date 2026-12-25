@@ -62,6 +62,11 @@ class _EditPackDialogState extends State<EditPackDialog> {
                     if (widget.pack.trayIcon != null || widget.pack.stickers.isNotEmpty)
                       Image.file(
                         File(widget.pack.trayIcon ?? widget.pack.stickers.first.source),
+                        // Icons can be as small as WhatsApp needs them.
+                        width: 150,
+                        height: 150,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     Center(
@@ -80,7 +85,12 @@ class _EditPackDialogState extends State<EditPackDialog> {
                                 padding: const EdgeInsets.only(right: 12.0),
                                 child: Icon(Icons.edit),
                               ),
-                              Flexible(child: Text(AppLocalizations.of(context)!.edit)),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(AppLocalizations.of(context)!.edit, maxLines: 1),
+                                ),
+                              ),
                             ],
                           ),
                         ),

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:restart_app/restart_app.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/accent_color_dialog.dart';
+import 'package:stickers/src/dialogs/auto_sort_key_dialog.dart';
 import 'package:stickers/src/dialogs/edit_quickmode_defaults_dialog.dart';
 import 'package:stickers/src/dialogs/recording_latency_dialog.dart';
 import 'package:stickers/src/globals.dart';
@@ -40,6 +41,7 @@ class SettingsPage extends StatelessWidget {
         settings.quickMode,
         settings.defaultTitle,
         settings.defaultAuthor,
+        settings.geminiApiKey,
       ]),
       builder: (context, _) => _build(context),
     );
@@ -130,6 +132,16 @@ class SettingsPage extends StatelessWidget {
               opacity: .7,
               child: Text(AppLocalizations.of(context)!.stickerKeyboardDescription),
             ),
+          ),
+          ListTile(
+            onTap: () => showDialog(context: context, builder: (_) => const AutoSortKeyDialog()),
+            leading: const Icon(Icons.auto_awesome),
+            title: Text(AppLocalizations.of(context)!.autoSort),
+            subtitle: Opacity(
+              opacity: .7,
+              child: Text(AppLocalizations.of(context)!.autoSortDescription),
+            ),
+            trailing: settings.geminiApiKey.value.isEmpty ? null : const Icon(Icons.check),
           ),
           ListTile(
             onTap: () {

@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/load_store.dart';
+import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
+import 'package:stickers/src/data/sticker_sorter.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/settings/settings.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
+import 'package:stickers/src/dialogs/progress_dialog.dart';
 import 'package:stickers/src/dialogs/select_pack_dialog.dart';
+import 'package:stickers/src/dialogs/sort_stickers_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -153,6 +157,76 @@ class StickerPackPageState extends State<StickerPackPage> {
     if (mounted) setState(_selectedIndices.clear);
   }
 
+  Future<void> _sortSelectedStickers() async {
+    final l10n = AppLocalizations.of(context)!;
+    final selected = [for (final index in _selectedIndices.toList()..sort()) widget.pack.stickers[index]];
+    final suggestions = <Sticker, StickerSuggestion>{};
+    final sorter = StickerSorter(settings.geminiApiKey.value);
+    try {
+      await runWithProgress(
+        Navigator.of(context),
+        title: l10n.findingPack,
+        task: (onProgress) async {
+          for (final (i, sticker) in selected.indexed) {
+            onProgress(i / selected.length, "${i + 1}/${selected.length}");
+            // The pack itself is one of them, as the sticker may fit best where it is.
+            final candidates = packs.where((pack) {
+              final planned = suggestions.values.where((suggestion) => suggestion.pack == pack).length;
+              return pack == widget.pack ||
+                  pack.animated == widget.pack.animated && pack.stickers.length + planned < 30;
+            }).toList();
+            final suggestion = await sorter.suggest(sticker.source, candidates);
+            if (suggestion.pack != null && suggestion.pack != widget.pack) suggestions[sticker] = suggestion;
+          }
+        },
+      );
+    } catch (e) {
+      debugPrint("Couldn't sort stickers: $e");
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => ErrorDialog(title: l10n.error, message: "$e"),
+      );
+      // Those before are still useful.
+      if (suggestions.isEmpty) return;
+    } finally {
+      sorter.close();
+    }
+    if (!mounted) return;
+    if (suggestions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.stickersFitAlready)));
+      return;
+    }
+    final accepted = await showDialog<Map<Sticker, StickerSuggestion>>(
+      context: context,
+      builder: (context) => SortStickersDialog(suggestions),
+    );
+    if (accepted == null) return;
+    try {
+      for (final target in {for (final suggestion in accepted.values) suggestion.pack!}) {
+        final stickers = [
+          for (final MapEntry(key: sticker, value: suggestion) in accepted.entries)
+            if (suggestion.pack == target) sticker,
+        ];
+        for (final sticker in stickers) {
+          final emojis = accepted[sticker]!.emojis;
+          // Only if the user didn't choose any, as this is what new stickers have.
+          final isDefault = sticker.emojis.isEmpty || sticker.emojis.length == 1 && sticker.emojis.first.startsWith("❤");
+          if (isDefault && emojis.isNotEmpty) sticker.emojis = emojis;
+        }
+        await moveStickers(stickers, widget.pack, target);
+      }
+    } catch (e) {
+      debugPrint("Couldn't move stickers: $e");
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => ErrorDialog(title: l10n.error, message: "$e"),
+      );
+    }
+    if (mounted) setState(_selectedIndices.clear);
+  }
+
   Future<void> _deletePack() async {
     final value = await showDialog<bool>(
       context: context,
@@ -246,6 +320,12 @@ class StickerPackPageState extends State<StickerPackPage> {
                           icon: const Icon(Icons.drive_file_move_outline),
                           onPressed: packs.length < 2 ? null : _moveSelectedStickers,
                         ),
+                        if (settings.geminiApiKey.value.isNotEmpty)
+                          IconButton(
+                            tooltip: AppLocalizations.of(context)!.autoSort,
+                            icon: const Icon(Icons.auto_awesome),
+                            onPressed: packs.length < 2 ? null : _sortSelectedStickers,
+                          ),
                         IconButton(
                           tooltip: AppLocalizations.of(context)!.delete,
                           icon: const Icon(Icons.delete),

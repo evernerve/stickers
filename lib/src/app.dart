@@ -137,6 +137,7 @@ class StickersAppState extends State<StickersApp> {
                       index: args.index,
                       imagePath: args.mediaPath!,
                       returnResult: args.returnResult,
+                      emojis: args.emojis,
                     );
                   case CropPage.routeName:
                     final args = routeSettings.arguments as EditArguments;
@@ -145,6 +146,7 @@ class StickersAppState extends State<StickersApp> {
                       index: args.index,
                       imagePath: args.mediaPath!,
                       returnCrop: args.returnResult,
+                      emojis: args.emojis,
                     );
                   case EditPage.routeName:
                     final args = routeSettings.arguments as EditArguments;
@@ -156,6 +158,7 @@ class StickersAppState extends State<StickersApp> {
                       mediaPath: args.mediaPath,
                       returnResult: args.returnResult,
                       sound: args.sound,
+                      emojis: args.emojis,
                     );
                   case StickerPackPage.routeName:
                     return StickerPackPage(routeSettings.arguments as StickerPack, () => homeState?.update());

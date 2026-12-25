@@ -49,6 +49,9 @@ class EditPage extends StatefulWidget {
   /// The sound of a new sticker. Existing ones keep theirs.
   final String? sound;
 
+  /// Those a new sticker is tagged with at first.
+  final List<String>? emojis;
+
   const EditPage(
     this.pack,
     this.index,
@@ -58,6 +61,7 @@ class EditPage extends StatefulWidget {
     this.editorData,
     this.returnResult = false,
     this.sound,
+    this.emojis,
   });
 
   static const routeName = "/edit";
@@ -95,7 +99,11 @@ class _EditPageState extends State<EditPage> {
   late String? _sound = _editsExistingSticker ? widget.pack.stickers[widget.index].sound : widget.sound;
 
   late final _emojis = TextEditingController(
-    text: _editsExistingSticker ? widget.pack.stickers[widget.index].emojis.join() : "❤",
+    text: _editsExistingSticker
+        ? widget.pack.stickers[widget.index].emojis.join()
+        : widget.emojis == null || widget.emojis!.isEmpty
+        ? "❤"
+        : widget.emojis!.join(),
   );
 
   /// The sticker is 512x512 as opposed to the canvas, which is why we need a scale factor

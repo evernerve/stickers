@@ -207,7 +207,9 @@ class TrayIconMethodSelector extends StatelessWidget {
             onTap: () {
               showDialog(
                   context: context,
-                  builder: (_) => SelectStickerDialog(callback: (sticker) async {
+                  builder: (_) => SelectStickerDialog(
+                      firstPack: pack,
+                      callback: (sticker) async {
                         await pack.setTray(sticker.source);
                         if (context.mounted) Navigator.of(context).pop();
                       }));

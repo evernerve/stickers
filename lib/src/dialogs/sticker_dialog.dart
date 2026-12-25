@@ -15,7 +15,10 @@ class StickerDialog extends StatefulWidget {
   final StickerPack pack;
   final int index;
 
-  const StickerDialog(this.pack, this.index, {super.key});
+  /// Called when the sticker is put back after it was deleted, once the dialog is closed.
+  final VoidCallback? onRestored;
+
+  const StickerDialog(this.pack, this.index, {super.key, this.onRestored});
 
   @override
   State<StickerDialog> createState() => _StickerDialogState();
@@ -164,12 +167,13 @@ class _StickerDialogState extends State<StickerDialog> {
       builder: (context) => DeleteConfirmDialog.titled(AppLocalizations.of(context)!.deleteSticker),
     );
     if (isConfirmed != true || !mounted) return;
-    widget.pack.stickers.remove(_sticker);
-    // Older versions used a sticker as tray icon.
-    if (_sticker.source == widget.pack.trayIcon) widget.pack.trayIcon = null;
+    final deleting = deleteStickersWithUndo(
+      context,
+      widget.pack,
+      [widget.pack.stickers.indexOf(_sticker)],
+      onRestored: widget.onRestored,
+    );
     Navigator.of(context).pop();
-    // Only deleted once packs.json no longer refers to them.
-    await widget.pack.onEdit();
-    await deleteStickerFiles(_sticker);
+    await deleting;
   }
 }

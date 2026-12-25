@@ -68,7 +68,13 @@ class StickerPackPageState extends State<StickerPackPage> {
     if (_isReorderMode) return;
     showDialog(
       context: context,
-      builder: ((context) => StickerDialog(widget.pack, index)),
+      builder: ((context) => StickerDialog(
+        widget.pack,
+        index,
+        onRestored: () {
+          if (mounted) setState(() {});
+        },
+      )),
     ).then((_) {
       if (mounted) setState(() {});
     });
@@ -112,17 +118,17 @@ class StickerPackPageState extends State<StickerPackPage> {
     );
 
     if (confirmed == true) {
-      final sorted = _selectedIndices.toList()..sort((a, b) => b.compareTo(a));
-      final removed = [for (final index in sorted) widget.pack.stickers.removeAt(index)];
-      // Older versions used a sticker as tray icon.
-      if (removed.any((sticker) => sticker.source == widget.pack.trayIcon)) {
-        widget.pack.trayIcon = null;
-      }
-      _selectedIndices.clear();
-      if (mounted) setState(() {});
-      // Only deleted once packs.json no longer refers to them.
-      await widget.pack.onEdit();
-      await Future.wait(removed.map(deleteStickerFiles));
+      if (!mounted) return;
+      final deleting = deleteStickersWithUndo(
+        context,
+        widget.pack,
+        _selectedIndices.toList(),
+        onRestored: () {
+          if (mounted) setState(() {});
+        },
+      );
+      setState(_selectedIndices.clear);
+      await deleting;
     }
   }
 
@@ -153,10 +159,10 @@ class StickerPackPageState extends State<StickerPackPage> {
       builder: (context) => DeleteConfirmDialog(widget.pack.title),
     );
     if (!mounted || value != true) return;
-    packs.remove(widget.pack);
+    final deleting = deletePacksWithUndo(context, [widget.pack]);
     widget.deleteCallback();
     Navigator.of(context).pop();
-    await deletePack(widget.pack);
+    await deleting;
   }
 
   Future<void> _exportPack() async {

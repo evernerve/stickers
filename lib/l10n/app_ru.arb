@@ -151,6 +151,8 @@
   "reorderStickers": "Изменить порядок стикеров",
   "reorderPacks": "Изменить порядок наборов",
   "moveToPack": "Переместить в другой набор",
+  "stickersDeleted": "{count, plural, =1{Стикер удалён} other{Удалено стикеров: {count}}}",
+  "packsDeleted": "{count, plural, =1{Набор удалён} other{Удалено наборов: {count}}}",
   "exportSelected": "Экспортировать выбранные",
   "exportComplete": "Экспорт завершён",
   "includeEditData": "Включить данные редактирования",

@@ -148,6 +148,8 @@
   "reorderStickers": "Réorganiser les stickers",
   "reorderPacks": "Réorganiser les packs",
   "moveToPack": "Déplacer vers un autre pack",
+  "stickersDeleted": "{count, plural, =1{Sticker supprimé} other{{count} stickers supprimés}}",
+  "packsDeleted": "{count, plural, =1{Pack supprimé} other{{count} packs supprimés}}",
   "exportSelected": "Exporter la sélection",
   "exportComplete": "Exportation terminée",
   "includeEditData": "Inclure les données d'édition",

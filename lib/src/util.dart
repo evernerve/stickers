@@ -321,3 +321,78 @@ Future<void> showUnsupportedFormatDialog(BuildContext context) {
     ),
   );
 }
+
+/// Deletes [toDelete], and offers to undo it for a few seconds before their files are gone.
+///
+/// They are removed from [packs] right away.
+Future<void> deletePacksWithUndo(BuildContext context, List<StickerPack> toDelete) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context)!;
+  final trashed = await trashPacks(toDelete);
+  _offerUndo(
+    messenger,
+    l10n.packsDeleted(trashed.length),
+    l10n.undo,
+    undo: () async {
+      for (final pack in trashed) {
+        await pack.restore();
+      }
+      homeState?.update();
+    },
+    delete: () async {
+      for (final pack in trashed) {
+        await pack.delete();
+      }
+    },
+  );
+}
+
+/// Deletes the stickers at [indices] of [pack], and offers to undo it for a few seconds before their files are gone.
+///
+/// They are removed from the pack right away.
+Future<void> deleteStickersWithUndo(
+  BuildContext context,
+  StickerPack pack,
+  List<int> indices, {
+  VoidCallback? onRestored,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context)!;
+  final trashed = await trashStickers(pack, indices);
+  _offerUndo(
+    messenger,
+    l10n.stickersDeleted(trashed.count),
+    l10n.undo,
+    undo: () async {
+      await trashed.restore();
+      onRestored?.call();
+      homeState?.update();
+    },
+    delete: trashed.delete,
+  );
+}
+
+void _offerUndo(
+  ScaffoldMessengerState messenger,
+  String message,
+  String label, {
+  required Future<void> Function() undo,
+  required Future<void> Function() delete,
+}) {
+  if (!messenger.mounted) {
+    delete();
+    return;
+  }
+  // Replaces the previous one, whose files are then deleted.
+  messenger.removeCurrentSnackBar();
+  messenger
+      .showSnackBar(
+        SnackBar(
+          content: Text(message),
+          persist: false,
+          action: SnackBarAction(label: label, onPressed: () {}),
+        ),
+      )
+      .closed
+      .then((reason) => reason == SnackBarClosedReason.action ? undo() : delete());
+}

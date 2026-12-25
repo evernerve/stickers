@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/background_removal.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
@@ -46,6 +47,11 @@ class _CropPageState extends State<CropPage> {
   Rect _crop = const Rect.fromLTRB(0, 0, 1, 1);
 
   bool _saving = false;
+
+  /// The image without its background, once it was removed.
+  Cutout? _cutout;
+  bool _useCutout = false;
+  bool _removingBackground = false;
   late final bool _isSupported = isSupportedImage(widget.imagePath);
 
   @override
@@ -81,7 +87,39 @@ class _CropPageState extends State<CropPage> {
   @override
   void dispose() {
     _imageStream?.removeListener(_imageListener);
+    _cutout?.file.delete().ignore();
     super.dispose();
+  }
+
+  Future<void> _toggleBackground() async {
+    if (_cutout != null) {
+      setState(() => _useCutout = !_useCutout);
+      return;
+    }
+    setState(() => _removingBackground = true);
+    try {
+      final cutout = await removeBackground(widget.imagePath);
+      if (!mounted) {
+        await cutout.file.delete();
+        return;
+      }
+      _cutout = cutout;
+      _useCutout = true;
+    } catch (error) {
+      debugPrint("Couldn't remove the background: $error");
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      final message = switch (BackgroundRemovalError.of(error)) {
+        BackgroundRemovalError.notReady => l10n.backgroundRemovalNotReady,
+        BackgroundRemovalError.noSubject => l10n.noSubjectFound,
+        BackgroundRemovalError.other => l10n.couldntRemoveBackground,
+      };
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _removingBackground = false);
+    }
   }
 
   void _rotate(int quarterTurns) {
@@ -121,7 +159,12 @@ class _CropPageState extends State<CropPage> {
                         aspectRatio: _aspectRatio,
                         showChecker: true,
                         onCropChanged: (crop) => _crop = crop,
-                        child: Image(image: _image, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
+                        child: Image(
+                          image: _useCutout ? FileImage(_cutout!.file) : _image,
+                          gaplessPlayback: true,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.medium,
+                        ),
                       ),
               ),
             ),
@@ -141,6 +184,14 @@ class _CropPageState extends State<CropPage> {
                       tooltip: AppLocalizations.of(context)!.rotateRight,
                       onPressed: () => _rotate(1),
                       icon: Icon(Icons.rotate_right),
+                    ),
+                    IconButton(
+                      tooltip: AppLocalizations.of(context)!.removeBackground,
+                      isSelected: _useCutout,
+                      onPressed: _removingBackground || _saving || _imageSize == null ? null : _toggleBackground,
+                      icon: _removingBackground
+                          ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
+                          : const Icon(Icons.auto_fix_high),
                     ),
                   ],
                 ),
@@ -193,7 +244,7 @@ class _CropPageState extends State<CropPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                       child: FilledButton(
-                        onPressed: _saving || _imageSize == null ? null : _onDone,
+                        onPressed: _saving || _removingBackground || _imageSize == null ? null : _onDone,
                         child: Text(
                           widget.returnCrop
                               ? AppLocalizations.of(context)!.saveCrop
@@ -213,7 +264,9 @@ class _CropPageState extends State<CropPage> {
 
   Future<void> _onDone() async {
     if (_saving) return;
-    final size = _quarterTurns.isEven ? _imageSize! : _imageSize!.flipped;
+    final cutout = _useCutout ? _cutout : null;
+    final imageSize = cutout?.size ?? _imageSize!;
+    final size = _quarterTurns.isEven ? imageSize : imageSize.flipped;
     // Whole pixels, so that rounding can't put the crop outside of the image.
     final crop = Rect.fromLTRB(
       (_crop.left * size.width).roundToDouble(),
@@ -225,7 +278,7 @@ class _CropPageState extends State<CropPage> {
     try {
       final cropped = await cropStickerFile(
         crop,
-        widget.imagePath,
+        cutout?.file.path ?? widget.imagePath,
         _quarterTurns % 4 * 90.0,
         stretch: _stretch,
         lossless: true,

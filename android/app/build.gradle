@@ -88,4 +88,7 @@ kotlin {
     }
 }
 
-dependencies {}
+dependencies {
+    // Removes the background of images
+    implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1"
+}

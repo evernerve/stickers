@@ -1,16 +1,19 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/background_removal.dart';
+import 'package:stickers/src/data/crop_shape.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/globals.dart';
-import 'package:stickers/src/pages/adjust_cutout_page.dart';
+import 'package:stickers/src/pages/cut_out_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
+import 'package:stickers/src/widgets/crop_shape_button.dart';
 import 'package:stickers/src/widgets/crop_view.dart';
 
 class CropPage extends StatefulWidget {
@@ -54,6 +57,10 @@ class _CropPageState extends State<CropPage> {
 
   /// As fractions of the rotated image.
   Rect _crop = const Rect.fromLTRB(0, 0, 1, 1);
+  CropShape _shape = CropShape.rectangle;
+
+  /// The part that was kept when it was cut out, as fractions of the image.
+  Rect? _suggestedCrop;
 
   bool _saving = false;
 
@@ -114,7 +121,7 @@ class _CropPageState extends State<CropPage> {
       }
       _cutout = cutout;
       _useCutout = true;
-      await _adjustCutout();
+      await _cutOut();
     } catch (error) {
       debugPrint("Couldn't remove the background: $error");
       if (!mounted) return;
@@ -124,16 +131,26 @@ class _CropPageState extends State<CropPage> {
     }
   }
 
-  Future<void> _adjustCutout() async {
-    final previous = _cutout!;
-    final file = await AdjustCutoutPage.open(context, original: widget.imagePath, cutout: previous.file.path);
-    if (file == null) return;
+  Future<void> _cutOut() async {
+    final previous = _useCutout ? _cutout : null;
+    final result = await CutOutPage.open(
+      context,
+      original: widget.imagePath,
+      current: previous?.file.path ?? widget.imagePath,
+    );
+    if (result == null) return;
     if (!mounted) {
-      file.delete().ignore();
+      result.file.delete().ignore();
       return;
     }
-    setState(() => _cutout = (file: file, size: previous.size));
-    previous.file.delete().ignore();
+    final replaced = _cutout;
+    setState(() {
+      _cutout = (file: result.file, size: result.size);
+      _useCutout = true;
+      // Most of the image is empty now.
+      _suggestedCrop = result.kept ?? _suggestedCrop;
+    });
+    replaced?.file.delete().ignore();
   }
 
   void _rotate(int quarterTurns) {
@@ -172,6 +189,8 @@ class _CropPageState extends State<CropPage> {
                         quarterTurns: _quarterTurns,
                         aspectRatio: _aspectRatio,
                         showChecker: true,
+                        shape: _shape,
+                        suggestedCrop: _suggestedCrop,
                         onCropChanged: (crop) => _crop = crop,
                         child: Image(
                           image: _useCutout ? FileImage(_cutout!.file) : _image,
@@ -199,6 +218,10 @@ class _CropPageState extends State<CropPage> {
                       onPressed: () => _rotate(1),
                       icon: Icon(Icons.rotate_right),
                     ),
+                    CropShapeButton(
+                      shape: _shape,
+                      onChanged: _saving ? null : (shape) => setState(() => _shape = shape),
+                    ),
                     IconButton(
                       tooltip: AppLocalizations.of(context)!.removeBackground,
                       isSelected: _useCutout,
@@ -207,12 +230,11 @@ class _CropPageState extends State<CropPage> {
                           ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
                           : const Icon(Icons.auto_fix_high),
                     ),
-                    if (_useCutout)
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.adjustCutout,
-                        onPressed: _removingBackground || _saving ? null : _adjustCutout,
-                        icon: const Icon(Icons.brush),
-                      ),
+                    IconButton(
+                      tooltip: AppLocalizations.of(context)!.cutOut,
+                      onPressed: _removingBackground || _saving || _imageSize == null ? null : _cutOut,
+                      icon: const Icon(Icons.content_cut),
+                    ),
                   ],
                 ),
                 SizedBox(height: 4),
@@ -296,29 +318,20 @@ class _CropPageState extends State<CropPage> {
     );
     setState(() => _saving = true);
     try {
-      final cropped = await cropStickerFile(
-        crop,
-        cutout?.file.path ?? widget.imagePath,
-        _quarterTurns % 4 * 90.0,
+      Future<Uint8List> cropFile(String path) async => applyShape(
+        await cropStickerFile(crop, path, _quarterTurns % 4 * 90.0, stretch: _stretch, lossless: true),
+        _shape,
+        aspectRatio: crop.width / crop.height,
         stretch: _stretch,
-        lossless: true,
       );
+      final cropped = await cropFile(cutout?.file.path ?? widget.imagePath);
       if (!mounted) return;
       final output = await saveTemp(cropped, "png");
       if (widget.returnFile) {
         final backgroundPath = cutout == null ? widget.backgroundPath : widget.imagePath;
         File? background;
         if (backgroundPath != null) {
-          background = await saveTemp(
-            await cropStickerFile(
-              crop,
-              backgroundPath,
-              _quarterTurns % 4 * 90.0,
-              stretch: _stretch,
-              lossless: true,
-            ),
-            "png",
-          );
+          background = await saveTemp(await cropFile(backgroundPath), "png");
         }
         if (mounted) {
           Navigator.of(context).pop<CropResult>((image: output, background: background));

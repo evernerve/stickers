@@ -103,9 +103,10 @@ class StickerPlayback extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Must be initialized. It belongs to the caller, who must dispose it after this.
-  set video(VideoPlayerController video) {
+  /// Must be initialized. It belongs to the caller, who must dispose it after this, or after setting it to null.
+  set video(VideoPlayerController? video) {
     _video = video;
+    if (video == null) return;
     animationDuration = video.value.duration;
     if (_state == _State.paused) {
       _seekVideo(_time);

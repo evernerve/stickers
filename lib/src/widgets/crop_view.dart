@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:stickers/src/checker_painter.dart';
+import 'package:stickers/src/data/crop_shape.dart';
 
 /// A side or corner of the crop: -1 for the left or top, 1 for the right or bottom, 0 for neither.
 typedef CropHandle = (int x, int y);
@@ -129,6 +130,8 @@ class CropView extends StatefulWidget {
     this.showChecker = false,
     this.onTap,
     this.overlay,
+    this.shape = CropShape.rectangle,
+    this.suggestedCrop,
   });
 
   /// Size of the content in pixels, before it's rotated.
@@ -153,6 +156,12 @@ class CropView extends StatefulWidget {
 
   /// Shown at the center of the crop. Can't be touched.
   final Widget? overlay;
+
+  /// What will be left of the crop.
+  final CropShape shape;
+
+  /// Becomes the crop when it changes, as fractions of the content before it's rotated.
+  final Rect? suggestedCrop;
 
   @override
   State<CropView> createState() => _CropViewState();
@@ -250,6 +259,24 @@ class _CropViewState extends State<CropView> with TickerProviderStateMixin {
       _animateFrom(crop, view);
     }
     if (turns != 0 || ratio != oldWidget.aspectRatio) _notify();
+    final suggested = widget.suggestedCrop;
+    if (suggested != null && suggested != oldWidget.suggestedCrop) {
+      final content = widget.contentSize;
+      final (crop, view) = (_crop, _view);
+      _manualCrop = CropGeometry(content, null).rotate(
+        Rect.fromLTRB(
+          suggested.left * content.width,
+          suggested.top * content.height,
+          suggested.right * content.width,
+          suggested.bottom * content.height,
+        ),
+        widget.quarterTurns,
+      );
+      _crop = _geometry.applyRatio(_manualCrop);
+      _view = _fit(_crop);
+      _animateFrom(crop, view);
+      _notify();
+    }
   }
 
   @override
@@ -480,6 +507,7 @@ class _CropViewState extends State<CropView> with TickerProviderStateMixin {
                           builder: (context, alpha, _) => CustomPaint(
                             painter: _CropPainter(
                               crop: crop,
+                              shape: widget.shape,
                               maskColor: colors.surface.withAlpha(alpha.round()),
                               color: colors.primary,
                               showGrid: _pointers.isNotEmpty,
@@ -510,9 +538,16 @@ class _CropViewState extends State<CropView> with TickerProviderStateMixin {
 
 /// Paints the border and handles of the crop, and darkens everything around it.
 class _CropPainter extends CustomPainter {
-  const _CropPainter({required this.crop, required this.maskColor, required this.color, required this.showGrid});
+  const _CropPainter({
+    required this.crop,
+    required this.shape,
+    required this.maskColor,
+    required this.color,
+    required this.showGrid,
+  });
 
   final Rect crop;
+  final CropShape shape;
   final Color maskColor;
   final Color color;
   final bool showGrid;
@@ -523,7 +558,7 @@ class _CropPainter extends CustomPainter {
     final mask = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect((Offset.zero & size).inflate(size.longestSide * 2))
-      ..addRect(crop);
+      ..addPath(shape.path(crop), Offset.zero);
     canvas.drawPath(mask, Paint()..color = maskColor);
 
     final lines = Paint()
@@ -531,6 +566,7 @@ class _CropPainter extends CustomPainter {
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
     canvas.drawRect(crop, lines);
+    if (shape != CropShape.rectangle) canvas.drawPath(shape.path(crop), lines);
     if (showGrid) {
       lines.strokeWidth = 1;
       for (final fraction in const [1 / 3, 2 / 3]) {
@@ -573,6 +609,7 @@ class _CropPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CropPainter oldDelegate) =>
       oldDelegate.crop != crop ||
+      oldDelegate.shape != shape ||
       oldDelegate.maskColor != maskColor ||
       oldDelegate.color != color ||
       oldDelegate.showGrid != showGrid;

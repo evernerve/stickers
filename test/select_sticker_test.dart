@@ -52,9 +52,16 @@ void main() {
       app(Scaffold(body: SelectStickerDialog(firstPack: packs.last, callback: (sticker) => chosen = sticker))),
     );
     expect(find.text("Empty"), findsNothing);
-    expect(find.byType(StickerThumbnail), findsNWidgets(3));
     expect(tester.getTopLeft(find.text("Second")).dy, lessThan(tester.getTopLeft(find.text("First")).dy));
+    // Two icons, and the stickers of the first pack.
+    expect(find.byType(StickerThumbnail), findsNWidgets(4));
 
+    await tester.tap(find.text("Second"));
+    await tester.pumpAndSettle();
+    expect(find.byType(StickerThumbnail), findsNWidgets(2));
+
+    await tester.tap(find.text("First"));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(StickerThumbnail).last);
     expect(chosen, packs.first.stickers.single);
   });

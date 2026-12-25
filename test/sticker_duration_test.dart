@@ -30,6 +30,34 @@ void main() {
     });
   });
 
+  test("animated stickers can be trimmed and cut out", () async {
+    final dir = Directory.systemTemp.createTempSync("webp_test");
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final gif = img.Image(width: 64, height: 64, frameDuration: 100);
+    img.fill(gif, color: img.ColorRgb8(255, 0, 0));
+    for (var i = 1; i < 10; i++) {
+      img.fill(gif.addFrame(img.Image(width: 64, height: 64, frameDuration: 100)), color: img.ColorRgb8(255, i * 20, 0));
+    }
+    final file = File("${dir.path}/a.gif")..writeAsBytesSync(img.encodeGif(gif));
+    final sticker = File("${dir.path}/a.webp")
+      ..writeAsBytesSync(await GifTranscoder.createSticker(file.path, end: const Duration(seconds: 1)));
+    expect(GifTranscoder.isAnimation(sticker.path), isTrue);
+    expect((await GifTranscoder.inspect(sticker.path))!.duration, const Duration(seconds: 1));
+
+    // Only the left half stays.
+    final mask = Uint8List.fromList([for (var i = 0; i < 512 * 512; i++) i % 512 < 256 ? 255 : 0]);
+    final trimmed = await GifTranscoder.createSticker(
+      sticker.path,
+      start: const Duration(milliseconds: 300),
+      end: const Duration(milliseconds: 700),
+      mask: mask,
+    );
+    expect(WebpInfo.parse(trimmed).totalDuration, 400);
+    final frame = img.decodeWebP(trimmed)!;
+    expect(frame.getPixel(100, 256).a, 255);
+    expect(frame.getPixel(400, 256).a, 0);
+  }, skip: skipWithoutNativeLibrary);
+
   group("GIF stickers", () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync("gif_test"));

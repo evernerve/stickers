@@ -20,6 +20,11 @@ jobs:
       - run: flutter pub get
       - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
       - run: flutter gen-l10n
+      # Without it, the tests of what it does are skipped.
+      - name: Build the native library
+        run: |
+          cmake -S android/app/src/main/cpp -B build/native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native -j4
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
         if: always()

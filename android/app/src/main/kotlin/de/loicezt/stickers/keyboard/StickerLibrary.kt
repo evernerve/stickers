@@ -14,7 +14,7 @@ class KeyboardSticker(
     val emojis: List<String>,
 )
 
-class KeyboardPack(val title: String, val icon: File?, val stickers: List<KeyboardSticker>)
+class KeyboardPack(val title: String, val icon: File?, val isAnimated: Boolean, val stickers: List<KeyboardSticker>)
 
 /** Reads the packs that the Flutter side of the app stores, see `StickerPack.toJson`. */
 class StickerLibrary(context: Context) {
@@ -34,7 +34,12 @@ class StickerLibrary(context: Context) {
                 KeyboardSticker(path, resolve(path), List(emojis?.length() ?: 0) { emojis!!.getString(it) })
             }
             val icon = if (pack.isNull("trayIcon")) null else resolve(pack.getString("trayIcon"))
-            KeyboardPack(pack.getString("title"), icon ?: stickers.firstOrNull()?.file, stickers)
+            KeyboardPack(
+                pack.getString("title"),
+                icon ?: stickers.firstOrNull()?.file,
+                pack.optBoolean("animated"),
+                stickers,
+            )
         }.filter { it.stickers.isNotEmpty() }
     }
 

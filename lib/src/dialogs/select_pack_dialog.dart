@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/widgets/pack_type_icon.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
 /// Lets the user choose the pack that [count] stickers of [source] are moved to, and returns it.
@@ -38,7 +39,10 @@ class SelectPackDialog extends StatelessWidget {
                     : null,
               ),
               title: Text(pack.title),
-              trailing: Text("${pack.stickers.length}/30"),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [Text("${pack.stickers.length}/30"), const SizedBox(width: 8), PackTypeIcon(pack)],
+              ),
               onTap: () => Navigator.of(context).pop(pack),
             );
           },

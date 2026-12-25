@@ -1,4 +1,4 @@
-// Creates animated stickers from GIFs and other stickers, for lib/src/video/gif_transcoder.dart.
+// Creates animated stickers from GIFs and other stickers, which all functions for GIFs accept too, for lib/src/video/gif_transcoder.dart.
 //
 // All returned pointers must be freed with sticker_free.
 
@@ -10,7 +10,7 @@
 #include <fstream>
 #include <vector>
 
-#include "gif.h"
+#include "animation.h"
 #include "sticker_encoder.h"
 #include "src/webp/demux.h"
 
@@ -127,6 +127,15 @@ Bytes toSticker(const Pixels &source, bool stretch) {
                   kStickerSize);
 }
 
+/** Makes premultiplied [pixels] of a sticker transparent where [mask], the opacity of each pixel, isn't 255. */
+void applyMask(Bytes &pixels, const uint8_t *mask) {
+    if (mask == nullptr) return;
+    for (size_t i = 0; i < pixels.size(); i++) {
+        const int opacity = mask[i / 4];
+        if (opacity != 255) pixels[i] = static_cast<uint8_t>((pixels[i] * opacity + 127) / 255);
+    }
+}
+
 struct Crop {
     /** Fractions of the image after it's rotated. */
     double left, top, right, bottom;
@@ -216,14 +225,14 @@ EXPORT void sticker_free(void *pointer) {
 
 /** Returns the width, the height, the count of frames, and the duration of each. Null if it can't be read. */
 EXPORT int32_t *gif_info(const char *path) {
-    Gif gif;
+    Animation gif;
     if (!gif.parse(readFile(path))) return nullptr;
-    auto *result = allocate<int32_t>(3 + gif.images.size());
+    auto *result = allocate<int32_t>(3 + gif.durations.size());
     if (result == nullptr) return nullptr;
     result[0] = gif.width;
     result[1] = gif.height;
-    result[2] = static_cast<int32_t>(gif.images.size());
-    for (size_t i = 0; i < gif.images.size(); i++) result[3 + i] = gif.images[i].duration;
+    result[2] = static_cast<int32_t>(gif.durations.size());
+    for (size_t i = 0; i < gif.durations.size(); i++) result[3 + i] = gif.durations[i];
     return result;
 }
 
@@ -232,7 +241,7 @@ EXPORT int32_t *gif_info(const char *path) {
  * most [shortSide]. Sets [size] to their width and height.
  */
 EXPORT uint8_t *gif_thumbnails(const char *path, int32_t count, int32_t shortSide, int32_t *size) {
-    Gif gif;
+    Animation gif;
     if (count <= 0 || shortSide <= 0 || !gif.parse(readFile(path))) return nullptr;
     const double scale = std::min(static_cast<double>(shortSide) / std::min(gif.width, gif.height), 1.0);
     const int width = std::max(static_cast<int>(std::lround(gif.width * scale)), 1);
@@ -240,17 +249,18 @@ EXPORT uint8_t *gif_thumbnails(const char *path, int32_t count, int32_t shortSid
     size[0] = width;
     size[1] = height;
     int64_t total = 0, end = 0;
-    for (const auto &image: gif.images) total += image.duration;
+    for (const int frameDuration: gif.durations) total += frameDuration;
 
     std::vector<Pixels> sources;
     std::vector<int> slots(count); // Which of the sources each one shows
     int slot = 0;
-    for (size_t i = 0; i < gif.images.size() && slot < count; i++) {
+    for (size_t i = 0; i < gif.durations.size() && slot < count; i++) {
         const uint8_t *pixels = gif.next();
-        end += gif.images[i].duration;
+        if (pixels == nullptr) return nullptr;
+        end += gif.durations[i];
         bool isUsed = false;
         // The middle of the time it stands for.
-        while (slot < count && (i + 1 == gif.images.size() || total * (2 * slot + 1) < end * 2 * count)) {
+        while (slot < count && (i + 1 == gif.durations.size() || total * (2 * slot + 1) < end * 2 * count)) {
             slots[slot++] = static_cast<int>(sources.size());
             isUsed = true;
         }
@@ -269,12 +279,13 @@ EXPORT uint8_t *gif_thumbnails(const char *path, int32_t count, int32_t shortSid
 
 /**
  * Creates a sticker in high quality from the part of a GIF from [start] to [end], in milliseconds, which the caller
- * must not give to WhatsApp as it can be too large. [edges] are the left, top, right and bottom of the crop.
+ * must not give to WhatsApp as it can be too large. [edges] are the left, top, right and bottom of the crop. [mask] is
+ * the opacity of each pixel of the sticker, or null.
  */
 EXPORT uint8_t *gif_to_webp(const char *path, const double *edges, int32_t rotation, int32_t stretch, double speed,
-                            double start, double end, TaskState *state, int32_t *size) {
+                            double start, double end, const uint8_t *mask, TaskState *state, int32_t *size) {
     *size = 0;
-    Gif gif;
+    Animation gif;
     if (speed <= 0 || !gif.parse(readFile(path))) return nullptr;
     const Crop area{edges[0], edges[1], edges[2], edges[3], ((rotation % 360) + 360) % 360};
 
@@ -282,9 +293,9 @@ EXPORT uint8_t *gif_to_webp(const char *path, const double *edges, int32_t rotat
     std::vector<double> times;
     size_t first = 0;
     double time = 0;
-    for (size_t i = 0; i < gif.images.size(); i++) {
-        const double next = time + gif.images[i].duration;
-        if (next <= start && i + 1 < gif.images.size()) {
+    for (size_t i = 0; i < gif.durations.size(); i++) {
+        const double next = time + gif.durations[i];
+        if (next <= start && i + 1 < gif.durations.size()) {
             first = i + 1;
         } else if (time < end || times.empty()) {
             times.push_back(std::max(time - start, 0.0) / speed);
@@ -295,7 +306,11 @@ EXPORT uint8_t *gif_to_webp(const char *path, const double *edges, int32_t rotat
     const auto isKept = chooseFrames(times, duration);
 
     StickerEncoder encoder;
-    FrameQueue queue(encoder, [&](const Pixels &pixels) { return toSticker(pixels, stretch != 0); });
+    FrameQueue queue(encoder, [&](const Pixels &pixels) {
+        Bytes sticker = toSticker(pixels, stretch != 0);
+        applyMask(sticker, mask);
+        return sticker;
+    });
     for (size_t i = 0; i < first + times.size(); i++) {
         if (state->cancelled != 0) return nullptr;
         const uint8_t *pixels = gif.next();

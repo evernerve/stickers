@@ -25,6 +25,8 @@ class GifInfo {
 }
 
 /// Creates animated stickers from GIFs and other stickers. The work is done by sticker_transcoder.cpp.
+///
+/// What is said about GIFs also applies to animated WebP files.
 class GifTranscoder {
   /// Checks if a file is a valid GIF by checking extension and GIF magic bytes ('GIF87a' or 'GIF89a').
   static bool isGifFile(String filePath) {
@@ -38,6 +40,17 @@ class GifTranscoder {
       raf.closeSync();
       final headerStr = String.fromCharCodes(header);
       return headerStr == 'GIF87a' || headerStr == 'GIF89a';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Checks if a file is an animation this can read, by its first bytes.
+  static bool isAnimation(String filePath) {
+    if (isGifFile(filePath)) return true;
+    try {
+      if (!filePath.toLowerCase().endsWith('.webp')) return false;
+      return WebpInfo.parse(File(filePath).readAsBytesSync()).isAnimated;
     } catch (_) {
       return false;
     }
@@ -65,7 +78,8 @@ class GifTranscoder {
   /// [fitSticker] does afterwards.
   ///
   /// [crop] is a fraction of the GIF after it's rotated clockwise by [rotationDegrees]. The sticker is transparent
-  /// where it isn't covered, unless [stretch] is set.
+  /// where it isn't covered, unless [stretch] is set. [mask] is the opacity of each pixel of the sticker, if it's not
+  /// fully visible.
   static Future<Uint8List> createSticker(
     String path, {
     Rect crop = const Rect.fromLTRB(0, 0, 1, 1),
@@ -74,8 +88,10 @@ class GifTranscoder {
     double speed = 1,
     Duration start = Duration.zero,
     required Duration end,
+    Uint8List? mask,
     void Function(double progress)? onProgress,
   }) {
+    if (mask != null && mask.length != 512 * 512) throw ArgumentError.value(mask.length, "mask", "Unexpected size");
     return _run(onProgress, (arena, state, size) {
       final edges = arena<Double>(4);
       edges.asTypedList(4).setAll(0, [crop.left, crop.top, crop.right, crop.bottom]);
@@ -87,10 +103,22 @@ class GifTranscoder {
         speed,
         start.inMicroseconds / 1000,
         end.inMicroseconds / 1000,
+        mask == null ? nullptr : _copy(mask, arena),
         state,
         size,
       );
     });
+  }
+
+  /// Makes the sticker at [path] transparent by [mask], the opacity of each of its pixels.
+  static Future<Uint8List> applyMask(
+    String path,
+    Uint8List mask, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final info = await inspect(path);
+    if (info == null) throw const FormatException("The animation can't be read");
+    return createSticker(path, end: info.duration, mask: mask, onProgress: onProgress);
   }
 
   /// Encodes the sticker [webp] again, with the best quality and frame rate with which it's accepted by WhatsApp.
@@ -199,6 +227,7 @@ final _gifToWebp = nativeLibrary
         Double,
         Double,
         Double,
+        Pointer<Uint8>,
         Pointer<Int32>,
         Pointer<Int32>,
       ),
@@ -210,6 +239,7 @@ final _gifToWebp = nativeLibrary
         double,
         double,
         double,
+        Pointer<Uint8>,
         Pointer<Int32>,
         Pointer<Int32>,
       )

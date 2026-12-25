@@ -11,6 +11,7 @@ import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
 import 'package:stickers/src/widgets/pack_mosaic.dart';
+import 'package:stickers/src/widgets/pack_type_icon.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
 class StickerPackPreviewCard extends StatefulWidget {
@@ -75,6 +76,8 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                 ),
                 const SizedBox(width: 8),
                 Text("$count", style: theme.textTheme.bodySmall),
+                const SizedBox(width: 6),
+                PackTypeIcon(widget.pack, size: 16),
               ],
             ),
           ),

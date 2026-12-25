@@ -16,6 +16,7 @@ import 'package:stickers/src/dialogs/export_pack_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
+import 'package:stickers/src/widgets/pack_type_icon.dart';
 import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 import 'package:stickers/src/util.dart';
@@ -448,12 +449,19 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   : null,
             ),
             title: Text(pack.title),
-            trailing: ReorderableDragStartListener(
-              index: index,
-              child: const Opacity(
-                opacity: .5,
-                child: Icon(Icons.drag_handle),
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PackTypeIcon(pack),
+                const SizedBox(width: 16),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: const Opacity(
+                    opacity: .5,
+                    child: Icon(Icons.drag_handle),
+                  ),
+                ),
+              ],
             ),
           ),
         );

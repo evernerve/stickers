@@ -211,6 +211,10 @@ class StickerKeyboard : InputMethodService() {
         }
         packs.forEachIndexed { index, pack ->
             val icon = ImageView(this).apply { setPadding(dp(6), dp(6), dp(6), dp(6)) }
+            if (pack.isAnimated) {
+                icon.foreground = getDrawable(R.drawable.ic_animated)?.apply { setTint(colors.text) }
+                icon.foregroundGravity = Gravity.BOTTOM or Gravity.END
+            }
             add(Category.Pack(index), icon, pack.title)
             pack.icon?.let { images.load(it, dp(32), icon) }
         }

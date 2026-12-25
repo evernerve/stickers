@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/crop_shape.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/globals.dart';
@@ -17,9 +18,11 @@ import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/crop_scale.dart';
 import 'package:stickers/src/video/gif_player.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
+import 'package:stickers/src/video/overlay_video.dart';
 import 'package:stickers/src/video/thumbnails.dart';
 import 'package:stickers/src/video/trim_limit.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
+import 'package:stickers/src/widgets/crop_shape_button.dart';
 import 'package:stickers/src/widgets/crop_view.dart';
 import 'package:stickers/src/widgets/progress_bar_button.dart';
 import 'package:stickers/src/widgets/video_trim_bar.dart';
@@ -31,11 +34,15 @@ class VideoCropPage extends StatefulWidget {
   final String imagePath;
   final bool returnResult;
 
+  /// Whether to return a new file, which the caller must delete, instead of opening the editor.
+  final bool returnFile;
+
   const VideoCropPage({
     required this.pack,
     required this.index,
     required this.imagePath,
     this.returnResult = false,
+    this.returnFile = false,
     super.key,
   });
 
@@ -63,7 +70,9 @@ class _VideoCropPageState extends State<VideoCropPage> {
 
   /// As fractions of the rotated video.
   Rect _crop = const Rect.fromLTRB(0, 0, 1, 1);
+  CropShape _shape = CropShape.rectangle;
 
+  /// Also set for animated stickers, which are treated the same.
   bool _isGif = false;
   GifInfo? _gifInfo;
   GifPlayer? _gifPlayer;
@@ -116,8 +125,8 @@ class _VideoCropPageState extends State<VideoCropPage> {
   @override
   void initState() {
     super.initState();
-    _isGif = widget.imagePath.toLowerCase().endsWith('.gif');
-    final isSupported = _isGif ? GifTranscoder.isGifFile(widget.imagePath) : isSupportedVideo(widget.imagePath);
+    _isGif = isGif(widget.imagePath) || widget.imagePath.toLowerCase().endsWith('.webp');
+    final isSupported = _isGif ? GifTranscoder.isAnimation(widget.imagePath) : isSupportedVideo(widget.imagePath);
     if (!isSupported) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -239,7 +248,8 @@ class _VideoCropPageState extends State<VideoCropPage> {
     });
     _controller!.addListener(_videoListener);
     _controller!.setVolume(0);
-    if (!widget.returnResult && widget.index != trayIndex) _findSound();
+    // The editor keeps the sound of existing stickers.
+    if (!widget.returnResult && !widget.returnFile && widget.index != trayIndex) _findSound();
   }
 
   Future<void> _findSound() async {
@@ -359,7 +369,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
   Widget build(BuildContext context) {
     return DefaultActivity(
       appBar: AppBar(
-        title: Text(_isGif ? AppLocalizations.of(context)!.cropGif : AppLocalizations.of(context)!.trimVideo),
+        title: Text(widget.returnFile ? AppLocalizations.of(context)!.cropAndTrim : _isGif ? AppLocalizations.of(context)!.cropGif : AppLocalizations.of(context)!.trimVideo),
         actions: [
           if (_hasSound)
             IconButton(
@@ -379,6 +389,10 @@ class _VideoCropPageState extends State<VideoCropPage> {
             icon: const Icon(Icons.rotate_right),
             onPressed: () => _rotate(1),
           ),
+          CropShapeButton(
+            shape: _shape,
+            onChanged: _exporting ? null : (shape) => setState(() => _shape = shape),
+          ),
         ],
       ),
       child: SafeArea(
@@ -397,6 +411,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
                         quarterTurns: _quarterTurns,
                         aspectRatio: _aspectRatio,
                         showChecker: _isGif,
+                        shape: _shape,
                         onCropChanged: (crop) => _crop = crop,
                         onTap: _togglePlayPause,
                         overlay: AnimatedOpacity(
@@ -654,6 +669,12 @@ class _VideoCropPageState extends State<VideoCropPage> {
     try {
       _gifPlayer?.isPlaying = false;
       _controller?.pause();
+      final content = _quarterTurns.isEven ? _contentSize : _contentSize.flipped;
+      final mask = await shapeMask(
+        _shape,
+        aspectRatio: _crop.width * content.width / (_crop.height * content.height),
+        stretch: _stretch,
+      );
       // Meanwhile, as it's much faster than the video.
       final sound = _keepsSound ? _encodeSound() : Future<String?>.value();
 
@@ -667,6 +688,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
           speed: _speed,
           start: _effectiveDuration * _range.start,
           end: _effectiveDuration * _range.end,
+          mask: mask,
           onProgress: (progress) {
             if (mounted) _gifProgress.value = progress;
           },
@@ -707,8 +729,26 @@ class _VideoCropPageState extends State<VideoCropPage> {
         }
       }
 
+      if (mask != null && !_isGif) {
+        // Videos can't be transparent.
+        final video = output;
+        final webp = "$mediaCacheDir/import_${uid()}.webp";
+        await File(webp).writeAsBytes(await videoToSticker(video));
+        output = webp;
+        await File(video).delete();
+        final masked = await GifTranscoder.applyMask(webp, mask);
+        await File(webp).writeAsBytes(masked);
+      }
+
       final soundPath = await sound;
       if (!mounted) return;
+      if (widget.returnFile) {
+        final file = File(output);
+        // It belongs to the caller now.
+        output = null;
+        Navigator.of(context).pop(file);
+        return;
+      }
       final result = await Navigator.of(context).pushNamed(
         "/edit",
         arguments: EditArguments(
@@ -724,7 +764,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
         Navigator.of(context).pop(result);
       }
     } catch (e) {
-      if (_isGif && mounted) {
+      if ((_isGif || _shape != CropShape.rectangle) && mounted) {
         showDialog(
           context: context,
           builder: (context) {

@@ -22,15 +22,17 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
-import 'package:stickers/src/pages/adjust_cutout_page.dart';
+import 'package:stickers/src/pages/cut_out_page.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
+import 'package:stickers/src/pages/video_crop_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
-import 'package:stickers/src/video/overlay_encode.dart';
+import 'package:stickers/src/video/overlay_video.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 import 'package:stickers/src/widgets/emoji_field.dart';
+import 'package:stickers/src/widgets/hold_to_compare_button.dart';
 import 'package:stickers/src/widgets/sound_panel.dart';
 import 'package:stickers/src/widgets/sticker_view.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
@@ -113,6 +115,8 @@ class _EditPageState extends State<EditPage> {
   /// The layers when the editor was opened, as they are saved.
   String? _initialLayers;
   late final String _initialSource;
+  late final String _initialEmojis;
+  late final String? _initialSound;
   final List<EditorLayer> _layers = [];
 
   Iterable<EditorText> get _texts => _layers.whereType<TextLayer>().map((layer) => layer.text);
@@ -134,26 +138,38 @@ class _EditPageState extends State<EditPage> {
       _source = File(widget.mediaPath ?? widget.pack.stickers[widget.index].source);
     }
     _initialSource = _source.path;
-    _isWebpVideo = widget.mediaType == StickerMediaType.video &&
-        _source.path.toLowerCase().endsWith('.webp');
-    if (widget.mediaType == StickerMediaType.video && !_isWebpVideo) {
-      final controller = VideoPlayerController.file(
-        _source,
-        viewType: VideoViewType.textureView,
-        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-      );
-      _controller = controller;
-      controller.setLooping(true);
-      controller.setVolume(0);
-      controller.initialize().then((_) {
-        if (!mounted) return;
-        _playback.video = controller;
-        _loadSound();
-        setState(() {});
-      });
-    } else {
-      _loadSound();
+    _initialEmojis = _emojis.text;
+    _initialSound = _sound;
+    _openSource();
+    if (_isWebpVideo || widget.mediaType == StickerMediaType.picture) _loadSound();
+  }
+
+  /// Must be called when [_source] changes.
+  void _openSource() {
+    _isWebpVideo = widget.mediaType == StickerMediaType.video && _source.path.toLowerCase().endsWith('.webp');
+    final previous = _controller;
+    if (previous != null) {
+      _controller = null;
+      _playback.video = null;
+      // It's still shown until the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
     }
+    if (_isWebpVideo || widget.mediaType == StickerMediaType.picture) return;
+    final controller = VideoPlayerController.file(
+      _source,
+      viewType: VideoViewType.textureView,
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
+    _controller = controller;
+    controller.setLooping(true);
+    controller.setVolume(0);
+    controller.initialize().then((_) {
+      if (!mounted || _controller != controller) return;
+      _playback.video = controller;
+      // Does nothing if it's loaded already.
+      _loadSound();
+      setState(() {});
+    });
   }
 
   void _onSoundPanelChanged() {
@@ -182,6 +198,8 @@ class _EditPageState extends State<EditPage> {
   TextLayer _createTextLayer(EditorText text, {bool openEditor = true}) {
     return TextLayer(
       text,
+      // Another layer must not get its state, when they are restored.
+      key: UniqueKey(),
       rbKey: _rbKey,
       openNextFrame: openEditor,
       onDelete: (layer) {
@@ -203,15 +221,97 @@ class _EditPageState extends State<EditPage> {
   /// Tray icons have no sound or emojis, and neither do the stickers imported together.
   bool get _isInPack => !widget.returnResult && widget.index != trayIndex;
 
-  /// Videos can only be cropped before they are made into stickers.
-  bool get _canEditBackground => widget.mediaType == StickerMediaType.picture && isSupportedImage(_source.path);
+  /// What can be undone, up to the current state unless that changed since.
+  final _history = <_EditorState>[];
+  int _historyIndex = 0;
 
+  /// Whether the sticker is shown as it was at first.
+  bool _isComparing = false;
+
+  _EditorState get _state =>
+      (source: _source, withBackground: _sourceWithBackground, layers: jsonEncode(_normalizedLayers));
+
+  bool get _hasNewState => _history.isNotEmpty && _state != _history[_historyIndex];
+
+  bool get _canUndo => _historyIndex > 0 || _hasNewState;
+
+  bool get _canRedo => _historyIndex < _history.length - 1 && !_hasNewState;
+
+  /// Must be called before anything changes, so that what was done until then is undone separately.
+  void _checkpoint() {
+    if (!_hasNewState) return;
+    _history
+      ..removeRange(_historyIndex + 1, _history.length)
+      ..add(_state);
+    _historyIndex++;
+  }
+
+  void _undoChange() {
+    _checkpoint();
+    if (_historyIndex > 0) _restore(_historyIndex - 1);
+  }
+
+  void _redoChange() {
+    if (_canRedo) _restore(_historyIndex + 1);
+  }
+
+  void _restore(int index) {
+    final state = _history[index];
+    setState(() {
+      _historyIndex = index;
+      _sourceWithBackground = state.withBackground;
+      if (_source.path != state.source.path) {
+        _source = state.source;
+        _openSource();
+      }
+      _layers.clear();
+      for (final json in jsonDecode(state.layers) as List) {
+        final layer = EditorLayer.fromJson(json as Map<String, dynamic>, _rbKey);
+        if (layer is DrawLayer) layer.painter.scaleFactor = scaleFactor;
+        _layers.add(layer is TextLayer ? _createTextLayer(layer.text, openEditor: false) : layer);
+      }
+      denormalizeTexts();
+      _currentTextLayer = null;
+      // Those are about layers that don't exist anymore.
+      _undo.clear();
+      _clearedLayers = null;
+      // The numbers can differ a bit, which isn't a change.
+      _history[index] = _state;
+    });
+  }
+
+  bool get _isUnchanged =>
+      _source.path == _initialSource &&
+      jsonEncode(_normalizedLayers) == _initialLayers &&
+      _emojis.text == _initialEmojis &&
+      _sound == _initialSound;
+
+  bool get _isPicture => widget.mediaType == StickerMediaType.picture;
+
+  /// Shows [file], which is deleted at the end.
   void _changeSource(File file) {
     _temporarySources.add(file);
     _source = file;
+    _openSource();
   }
 
-  Future<void> _cropBackground() async {
+  Future<void> _crop() async {
+    _checkpoint();
+    if (!_isPicture) {
+      final file = await Navigator.of(context).push<File>(
+        MaterialPageRoute(
+          builder: (_) => VideoCropPage(
+            pack: widget.pack,
+            index: widget.index,
+            imagePath: _source.path,
+            returnFile: true,
+          ),
+        ),
+      );
+      if (file == null) return;
+      mounted ? setState(() => _changeSource(file)) : file.delete().ignore();
+      return;
+    }
     final result = await Navigator.of(context).push<CropResult>(
       MaterialPageRoute(
         builder: (_) => CropPage(
@@ -224,8 +324,6 @@ class _EditPageState extends State<EditPage> {
       ),
     );
     if (result == null) return;
-    // Deleted at the end.
-    if (result.background != null) _temporarySources.add(result.background!);
     if (!mounted) {
       result.image.delete().ignore();
       result.background?.delete().ignore();
@@ -234,32 +332,67 @@ class _EditPageState extends State<EditPage> {
     setState(() {
       _changeSource(result.image);
       _sourceWithBackground = result.background;
+      // Deleted at the end.
+      if (result.background != null) _temporarySources.add(result.background!);
     });
   }
 
-  Future<void> _adjustCutout() async {
-    final file = await AdjustCutoutPage.open(
-      context,
-      original: _sourceWithBackground!.path,
-      cutout: _source.path,
-    );
-    if (file == null) return;
-    if (mounted) {
-      setState(() => _changeSource(file));
-    } else {
-      file.delete().ignore();
+  Future<void> _cutOut() async {
+    _checkpoint();
+    if (!_isPicture) return _cutOutAnimation();
+    final original = _sourceWithBackground ?? _source;
+    final result = await CutOutPage.open(context, original: original.path, current: _source.path);
+    if (result == null) return;
+    if (!mounted) {
+      result.file.delete().ignore();
+      return;
+    }
+    setState(() {
+      _sourceWithBackground = original;
+      _changeSource(result.file);
+    });
+  }
+
+  /// Cuts out the same area of all frames.
+  Future<void> _cutOutAnimation() async {
+    try {
+      var path = _source.path;
+      if (!_isWebpVideo) {
+        // Videos can't be transparent.
+        _startEncoding();
+        final file = File("$mediaCacheDir/converted_${uid()}.webp");
+        _temporarySources.add(file);
+        await file.writeAsBytes(await videoToSticker(path, onProgress: _onEncodingProgress));
+        path = file.path;
+        if (!mounted) return;
+        setState(() => _encoding = false);
+      }
+      final mask = await CutOutPage.openMask(context, path);
+      if (mask == null || !mounted) return;
+      _startEncoding();
+      final data = await GifTranscoder.applyMask(path, mask, onProgress: _onEncodingProgress);
+      final file = File("$mediaCacheDir/cut_out_${uid()}.webp");
+      await file.writeAsBytes(data);
+      mounted ? setState(() => _changeSource(file)) : file.delete().ignore();
+    } catch (e) {
+      debugPrint("Couldn't cut out the animation: $e");
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => ErrorDialog(title: AppLocalizations.of(context)!.error, message: "$e"),
+      );
+    } finally {
+      if (mounted) setState(() => _encoding = false);
     }
   }
 
-  Future<void> _toggleBackground() async {
-    final previous = _sourceWithBackground;
-    if (previous != null) {
-      setState(() {
-        _source = previous;
-        _sourceWithBackground = null;
-      });
-      return;
-    }
+  void _startEncoding() {
+    _encodingProgress.value = 0;
+    setState(() => _encoding = true);
+  }
+
+  Future<void> _removeBackground() async {
+    _checkpoint();
     setState(() => _isRemovingBackground = true);
     try {
       final cutout = await removeBackground(_source.path);
@@ -267,15 +400,26 @@ class _EditPageState extends State<EditPage> {
         cutout.file.delete().ignore();
         return;
       }
-      _sourceWithBackground = _source;
-      setState(() => _changeSource(cutout.file));
-      await _adjustCutout();
+      setState(() {
+        _sourceWithBackground = _source;
+        _changeSource(cutout.file);
+      });
+      // It's rarely perfect.
+      await _cutOut();
     } catch (error) {
       debugPrint("Couldn't remove the background: $error");
       if (mounted) showBackgroundRemovalError(context, error);
     } finally {
       if (mounted) setState(() => _isRemovingBackground = false);
     }
+  }
+
+  void _restoreBackground() {
+    _checkpoint();
+    setState(() {
+      _source = _sourceWithBackground!;
+      _sourceWithBackground = null;
+    });
   }
 
   Future<void> _setSound(String? path) async {
@@ -313,6 +457,10 @@ class _EditPageState extends State<EditPage> {
           return;
         }
         if (_soundPanelKey.currentState?.cancel() ?? false) return;
+        if (_isUnchanged) {
+          Navigator.of(context).pop();
+          return;
+        }
         bool shouldPop = await showDialog<bool>(
               context: context,
               builder: (builderContext) => ConfirmLeaveDialog(),
@@ -419,6 +567,7 @@ class _EditPageState extends State<EditPage> {
                           : () {
                               // Its controls are hidden meanwhile.
                               _playback.stop();
+                              _checkpoint();
                               setState(() {
                                 _drawing = true;
                               });
@@ -472,49 +621,7 @@ class _EditPageState extends State<EditPage> {
                       ),
                     ],
                   ),
-                  if (_canEditBackground && !_drawing)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            onPressed: _isBusy ? null : _cropBackground,
-                            label: Text(AppLocalizations.of(context)!.crop),
-                            icon: const Icon(Icons.crop),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            onPressed: _isBusy
-                                ? null
-                                : _sourceWithBackground == null
-                                ? _toggleBackground
-                                : _adjustCutout,
-                            label: Text(
-                              _sourceWithBackground == null
-                                  ? AppLocalizations.of(context)!.removeBackground
-                                  : AppLocalizations.of(context)!.adjustCutout,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            icon: _isRemovingBackground
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : Icon(_sourceWithBackground == null ? Icons.auto_fix_high : Icons.brush),
-                          ),
-                        ),
-                        if (_sourceWithBackground != null) ...[
-                          const SizedBox(width: 4),
-                          IconButton(
-                            tooltip: AppLocalizations.of(context)!.restoreBackground,
-                            onPressed: _isBusy ? null : _toggleBackground,
-                            icon: const Icon(Icons.settings_backup_restore),
-                          ),
-                        ],
-                      ],
-                    ),
+                  if (!_drawing) _buildTools(),
                 ],
               ),
             );
@@ -528,10 +635,13 @@ class _EditPageState extends State<EditPage> {
                   // We cannot do this in initState because scaleFactor cannot be defined there.
                   denormalizeTexts();
                   _initialLayers = jsonEncode(_normalizedLayers);
+                  _history.add(_state);
                 } else {
                   // The canvas was resized, e.g. on rotation; texts are in canvas coordinates.
+                  _checkpoint();
                   _scaleTexts(newScaleFactor / scaleFactor);
                   scaleFactor = newScaleFactor;
+                  _history[_historyIndex] = _state;
                 }
                 for (final layer in _layers) {
                   if (layer is DrawLayer) {
@@ -573,8 +683,14 @@ class _EditPageState extends State<EditPage> {
                               onMatrixUpdate: (_, translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix) =>
                                   onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
                               child: Stack(children: [
-                                if (_isWebpVideo)
-                                  StickerView(path: _source.path, playback: _playback)
+                                if (_isComparing && _isPicture)
+                                  Image.file(File(_initialSource), gaplessPlayback: true)
+                                else if (_isWebpVideo)
+                                  _buildAnimation(
+                                    _isComparing && _initialSource.toLowerCase().endsWith(".webp")
+                                        ? _initialSource
+                                        : _source.path,
+                                  )
                                 else if (widget.mediaType == StickerMediaType.picture)
                                   Image.file(_source, gaplessPlayback: true)
                                 else if (_controller != null && _controller!.value.isInitialized)
@@ -588,10 +704,13 @@ class _EditPageState extends State<EditPage> {
                                   const SizedBox.expand(),
                                 // The layers are captured from here on export, without the background.
                                 Positioned.fill(
-                                  child: RepaintBoundary(
-                                    key: _layersKey,
-                                    child: Stack(
-                                      children: _layers.map((e) => Positioned.fill(child: e)).toList(),
+                                  child: Opacity(
+                                    opacity: _isComparing ? 0 : 1,
+                                    child: RepaintBoundary(
+                                      key: _layersKey,
+                                      child: Stack(
+                                        children: _layers.map((e) => Positioned.fill(child: e)).toList(),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -609,7 +728,13 @@ class _EditPageState extends State<EditPage> {
             // Outside of the canvas, which is what the color picker sees.
             final preview = Stack(
               children: [
-                imageDisplay,
+                // Shows whether something can be undone, once a text was moved.
+                Listener(
+                  onPointerUp: (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && !_drawing) setState(() {});
+                  }),
+                  child: imageDisplay,
+                ),
                 Positioned.fill(
                   child: ClipRRect(borderRadius: BorderRadius.circular(24), child: StickerCountdown(_playback)),
                 ),
@@ -757,7 +882,7 @@ class _EditPageState extends State<EditPage> {
                                   editButtons,
                                   colorButtons,
                                   undoButtons,
-                                  if (_drawing) SizedBox(height: 12),
+                                  if (_drawing) SizedBox(height: 12) else _buildHistoryBar(),
                                   soundPanel,
                                   bottomBar,
                                 ],
@@ -785,6 +910,7 @@ class _EditPageState extends State<EditPage> {
                         colorButtons,
                         preview,
                         undoButtons,
+                        if (!_drawing) _buildHistoryBar(),
                         soundPanel,
                         bottomBar,
                       ],
@@ -843,7 +969,71 @@ class _EditPageState extends State<EditPage> {
 );
   }
 
+  // It opens the file only once.
+  Widget _buildAnimation(String path) => StickerView(key: ValueKey(path), path: path, playback: _playback);
+
+  /// Those that change the picture or animation itself. A new sticker already went through the page to crop it.
+  Widget _buildTools() {
+    final l10n = AppLocalizations.of(context)!;
+    final canChange = !_isPicture || isSupportedImage(_source.path);
+    final tools = [
+      if (_editsExistingSticker && canChange)
+        (Icons.crop, _isPicture ? l10n.crop : l10n.cropAndTrim, _crop),
+      if (_editsExistingSticker && canChange && _isPicture)
+        _sourceWithBackground == null
+            ? (Icons.auto_fix_high, l10n.removeBackground, _removeBackground)
+            : (Icons.settings_backup_restore, l10n.restoreBackground, _restoreBackground),
+      if (canChange && (_editsExistingSticker || !_isPicture)) (Icons.content_cut, l10n.cutOut, _cutOut),
+    ];
+    return Row(
+      children: [
+        for (final (icon, label, onPressed) in tools)
+          Expanded(
+            child: TextButton(
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8)),
+              onPressed: _isBusy ? null : onPressed,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon == Icons.auto_fix_high && _isRemovingBackground)
+                    const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
+                  else
+                    Icon(icon),
+                  const SizedBox(height: 4),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// To undo and redo all changes, unlike the buttons shown while drawing.
+  Widget _buildHistoryBar() {
+    final l10n = AppLocalizations.of(context)!;
+    return Row(
+      children: [
+        IconButton(
+          tooltip: l10n.undo,
+          onPressed: _canUndo && !_isBusy ? _undoChange : null,
+          icon: const Icon(Icons.undo),
+        ),
+        IconButton(
+          tooltip: l10n.redo,
+          onPressed: _canRedo && !_isBusy ? _redoChange : null,
+          icon: const Icon(Icons.redo),
+        ),
+        const Spacer(),
+        HoldToCompareButton(
+          onChanged: _canUndo ? (isComparing) => setState(() => _isComparing = isComparing) : null,
+        ),
+      ],
+    );
+  }
+
   void _addText() {
+    _checkpoint();
     _drawing = false;
     EditorText text = EditorText(
       outlineWidth: 10,
@@ -1023,35 +1213,8 @@ class _EditPageState extends State<EditPage> {
   }
 
   /// Draws [overlay] over the video that is the background.
-  Future<Uint8List> _encodeVideoSticker(ui.Image overlay) async {
-    final overlayFile = File("$mediaCacheDir/overlay_${uid()}.webp");
-    final output = File("$mediaCacheDir/exported_${uid()}.webp");
-    final service = OverlayAndEncodeService();
-    try {
-      await overlayFile.writeAsBytes(await encodeWebp(overlay, const WebPConfig(lossless: true)));
-      await service.start(
-        videoFile: _source.path,
-        overlayFile: overlayFile.path,
-        outputFile: output.path,
-        maxBytes: maxStickerBytes,
-      );
-      await for (final update in service.progressStream) {
-        if (update.status == Status.SUCCESS) break;
-        if (update.status == Status.RUNNING) _onEncodingProgress(update.progress);
-        if (update.status == Status.FAILED || update.status == Status.CANCELLED) {
-          throw Exception("Couldn't encode the video");
-        }
-      }
-      return await output.readAsBytes();
-    } finally {
-      service.dispose();
-      for (final file in [overlayFile, output]) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
-    }
-  }
+  Future<Uint8List> _encodeVideoSticker(ui.Image overlay) =>
+      videoToSticker(_source.path, overlay: overlay, maxBytes: maxStickerBytes, onProgress: _onEncodingProgress);
 
   void onMatrixUpdate(Matrix4 translationDeltaMatrix, Matrix4 scaleDeltaMatrix, Matrix4 rotationDeltaMatrix) {
     if (_drawing) {
@@ -1087,6 +1250,7 @@ class _EditPageState extends State<EditPage> {
       setState(() {});
       return;
     }
+    _checkpoint();
     double minDistance = double.infinity;
     for (final TextLayer layer in _layers.whereType<TextLayer>()) {
       Vector4 center = Vector4(scaleFactor * 256, scaleFactor * 256, 1, 1);
@@ -1161,6 +1325,9 @@ class _EditPageState extends State<EditPage> {
     }
   }
 }
+
+/// The layers are encoded as they are saved.
+typedef _EditorState = ({File source, File? withBackground, String layers});
 
 /// An undone drawing action that can be redone.
 sealed class UndoEntry {}

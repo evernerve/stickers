@@ -10,7 +10,7 @@ import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
-import 'package:stickers/src/pages/adjust_cutout_page.dart';
+import 'package:stickers/src/pages/cut_out_page.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
 import 'package:stickers/src/settings/settings.dart';
@@ -120,67 +120,102 @@ void main() {
     );
   }))!;
 
-  testWidgets("the background can be removed, adjusted and restored", (tester) async {
+  testWidgets("the background can be removed and restored", (tester) async {
     mockAndroid();
     await openEditor(tester);
     await tester.tap(find.byIcon(Icons.auto_fix_high));
     await settle(tester);
-    // Opens on its own the first time.
-    expect(find.byType(AdjustCutoutPage), findsOneWidget);
-    await tester.tap(find.text("Done"));
+    // Opens on its own, to correct it.
+    expect(find.byType(CutOutPage), findsOneWidget);
+    await tester.tap(find.text("Done").last);
     await settle(tester);
-    expect(find.byType(AdjustCutoutPage), findsNothing);
-    expect(find.text("Adjust cutout"), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.settings_backup_restore));
+    expect(find.byType(CutOutPage), findsNothing);
+    expect(find.text("Restore background"), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.undo).last);
     await settle(tester);
     expect(find.text("Remove background"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.redo).last);
+    await settle(tester);
+    expect(find.text("Restore background"), findsOneWidget);
   });
 
-  testWidgets("cutouts can be erased and brought back", (tester) async {
+  testWidgets("images can be cut out with a brush and a lasso", (tester) async {
     await openEditor(tester);
     final path = "$packsDir/sticker.png";
-    File? result;
+    CutOutResult? result;
     Future<void> open() async {
       result = null;
-      AdjustCutoutPage.open(
+      CutOutPage.open(
         tester.element(find.byType(EditPage)),
         original: path,
-        cutout: path,
-      ).then((file) => result = file);
+        current: path,
+      ).then((value) => result = value);
       await settle(tester);
     }
 
-    final canvas = find.byWidgetPredicate((widget) => widget is Listener && widget.onPointerCancel != null).last;
+    Future<void> done() async {
+      await tester.tap(find.text("Done").last);
+      await settle(tester);
+    }
+
+    Future<void> drawAround(Offset center, double radius) async {
+      final gesture = await tester.startGesture(center + Offset(-radius, -radius));
+      for (final corner in [Offset(radius, -radius), Offset(radius, radius), Offset(-radius, radius)]) {
+        await gesture.moveTo(center + corner);
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pump();
+    }
+
+    final canvas = find.byKey(const ValueKey("canvas"));
     await open();
     await tester.tapAt(tester.getCenter(canvas));
     await tester.pump();
-    await tester.tap(find.text("Done"));
-    await settle(tester);
-    expect((await centerOf(tester, result!)).a, 0);
+    await done();
+    expect((await centerOf(tester, result!.file)).a, 0);
+    expect(result!.kept, isNull);
 
     await open();
     await tester.tapAt(tester.getCenter(canvas));
     await tester.pump();
-    await tester.tap(find.text("Brush"));
+    await tester.tap(find.text("Restore"));
     await tester.pump();
     await tester.tapAt(tester.getCenter(canvas));
     await tester.pump();
-    await tester.tap(find.text("Done"));
-    await settle(tester);
-    expect((await centerOf(tester, result!)).a, 1);
+    await done();
+    expect((await centerOf(tester, result!.file)).a, 1);
+
+    await open();
+    await tester.tap(find.byIcon(Icons.gesture));
+    await tester.pump();
+    expect(find.text("Keep only this"), findsOneWidget);
+    await drawAround(tester.getCenter(canvas), 50);
+    await done();
+    expect((await centerOf(tester, result!.file)).a, 1);
+    expect(result!.kept!.center.dx, closeTo(.5, .05));
+    expect(result!.kept!.width, lessThan(.5));
 
     // Two fingers zoom instead of drawing.
     await open();
     final center = tester.getCenter(canvas);
     final first = await tester.startGesture(center - const Offset(20, 0));
-    final second = await tester.startGesture(center + const Offset(20, 0));
+    final second = await tester.startGesture(center + const Offset(20, 0), pointer: 9);
     await second.moveBy(const Offset(60, 0));
     await first.up();
     await second.up();
     await tester.pump();
-    await tester.tap(find.text("Done"));
-    await settle(tester);
+    await done();
     expect(result, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("leaving without changes doesn't ask", (tester) async {
+    await openEditor(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(EditPage), findsNothing);
   });
 
   testWidgets("saving a cropped sticker replaces it", (tester) async {
@@ -190,7 +225,7 @@ void main() {
     await tester.tap(find.text("Crop"));
     await settle(tester);
     expect(find.byType(CropPage), findsOneWidget);
-    await tester.tap(find.text("Done"));
+    await tester.tap(find.text("Done").last);
     await settle(tester);
     expect(find.byType(CropPage), findsNothing);
     await tester.tap(find.text("Save"));

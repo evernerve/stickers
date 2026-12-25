@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -31,7 +32,16 @@ jobs:
         run: |
           mkdir -p ~/.android
           if [ -n "$KEYSTORE" ]; then echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore; fi
-      - run: flutter build apk --debug --target-platform android-arm64
+      # Maven Central sometimes refuses downloads for a while.
+      - name: Build
+        run: |
+          for wait in 60 180 300 0; do
+            flutter build apk --debug --target-platform android-arm64 2>&1 | tee build.log && exit 0
+            grep -q "status code 429" build.log || exit 1
+            sleep $wait
+          done
+          exit 1
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: stickers-apk

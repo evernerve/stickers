@@ -78,7 +78,7 @@ void main() {
 
   testWidgets("text can be added", (tester) async {
     await openEditor(tester);
-    await tester.tap(find.text("Add text"));
+    await tester.tap(find.byIcon(Icons.format_size).first);
     await settle(tester);
     expect(tester.takeException(), isNull);
     await tester.enterText(find.byType(EditableText), "Hello");

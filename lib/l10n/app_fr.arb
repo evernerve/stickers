@@ -146,6 +146,8 @@
   "selectAll": "Tout sélectionner",
   "deselectAll": "Tout désélectionner",
   "reorderStickers": "Réorganiser les stickers",
+  "stickerKeyboardDescription": "Envoyez tous vos stickers depuis un clavier, sans les ajouter à WhatsApp. Touchez pour l’activer, puis à nouveau pour l’utiliser",
+  "stickerKeyboard": "Clavier de stickers",
   "exportSelected": "Exporter la sélection",
   "exportComplete": "Exportation terminée",
   "includeEditData": "Inclure les données d'édition",

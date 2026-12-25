@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:restart_app/restart_app.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
@@ -21,6 +22,7 @@ class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   static const routeName = "/settings";
+  static const _methodChannel = MethodChannel("de.loicezt.stickers/methods");
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +120,15 @@ class SettingsPage extends StatelessWidget {
             trailing: Switch(
               value: settings.animateStickers.value,
               onChanged: (v) => settings.animateStickers.value = v,
+            ),
+          ),
+          ListTile(
+            onTap: () => _methodChannel.invokeMethod<void>("setUpKeyboard"),
+            leading: const Icon(Icons.keyboard),
+            title: Text(AppLocalizations.of(context)!.stickerKeyboard),
+            subtitle: Opacity(
+              opacity: .7,
+              child: Text(AppLocalizations.of(context)!.stickerKeyboardDescription),
             ),
           ),
           ListTile(

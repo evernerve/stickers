@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_name">Meine Sticker</string>
+    <string name="keyboard_back">Zurück zur vorherigen Tastatur</string>
+    <string name="keyboard_backspace">Löschen</string>
+    <string name="keyboard_most_used">Meistgenutzt</string>
+    <string name="keyboard_no_packs">Erstelle Sticker-Packs in der App, um sie hier zu nutzen</string>
+    <string name="keyboard_no_stickers">Hier erscheinen die Sticker, die du am häufigsten sendest</string>
+    <string name="keyboard_not_accepted">Hier können keine Sticker gesendet werden</string>
+    <string name="keyboard_not_sent">Der Sticker konnte nicht gesendet werden</string>
+</resources>

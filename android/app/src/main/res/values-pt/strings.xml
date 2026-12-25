@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_name">Minhas figurinhas</string>
+    <string name="keyboard_back">Voltar ao teclado anterior</string>
+    <string name="keyboard_backspace">Apagar</string>
+    <string name="keyboard_most_used">Mais usadas</string>
+    <string name="keyboard_no_packs">Crie pacotes de figurinhas no app para usá-los aqui</string>
+    <string name="keyboard_no_stickers">As figurinhas que você mais envia aparecerão aqui</string>
+    <string name="keyboard_not_accepted">Não é possível enviar figurinhas aqui</string>
+    <string name="keyboard_not_sent">Não foi possível enviar a figurinha</string>
+</resources>

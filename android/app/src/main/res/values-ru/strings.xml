@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_name">Мои стикеры</string>
+    <string name="keyboard_back">Вернуться к предыдущей клавиатуре</string>
+    <string name="keyboard_backspace">Удалить</string>
+    <string name="keyboard_most_used">Часто используемые</string>
+    <string name="keyboard_no_packs">Создайте наборы стикеров в приложении, чтобы использовать их здесь</string>
+    <string name="keyboard_no_stickers">Здесь появятся стикеры, которые вы отправляете чаще всего</string>
+    <string name="keyboard_not_accepted">Сюда нельзя отправить стикеры</string>
+    <string name="keyboard_not_sent">Не удалось отправить стикер</string>
+</resources>

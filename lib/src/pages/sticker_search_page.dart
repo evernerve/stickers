@@ -109,13 +109,7 @@ class _StickerSearchPageState extends State<StickerSearchPage> {
         child: InkWell(
           onTap: () => showDialog(
             context: context,
-            builder: (_) => StickerDialog(
-              match.pack,
-              match.index,
-              onRestored: () {
-                if (mounted) setState(() {});
-              },
-            ),
+            builder: (_) => StickerDialog(match.pack, match.index),
           ).then((_) {
             // The sticker may have been deleted.
             if (mounted) setState(() {});

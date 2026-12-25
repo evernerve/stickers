@@ -64,9 +64,6 @@ class Settings {
   /// How many milliseconds later than expected sounds are recorded. It's compensated for animated stickers.
   late final recordingLatency = _int("recordingLatency", 0);
 
-  /// The key of the user for suggesting packs for stickers. Nothing is sent to Google while it's empty.
-  late final geminiApiKey = _string("geminiApiKey", "");
-
   static const supportedLocales = ["en", "fr", "de", "ru", "pt"];
 
   static String _systemLocale() =>

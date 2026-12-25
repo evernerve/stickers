@@ -31,15 +31,11 @@ class VideoCropPage extends StatefulWidget {
   final String imagePath;
   final bool returnResult;
 
-  /// Those a new sticker is tagged with at first.
-  final List<String>? emojis;
-
   const VideoCropPage({
     required this.pack,
     required this.index,
     required this.imagePath,
     this.returnResult = false,
-    this.emojis,
     super.key,
   });
 
@@ -722,7 +718,6 @@ class _VideoCropPageState extends State<VideoCropPage> {
           type: StickerMediaType.video,
           returnResult: widget.returnResult,
           sound: soundPath,
-          emojis: widget.emojis,
         ),
       );
       if (widget.returnResult && mounted && result != null) {

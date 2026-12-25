@@ -24,8 +24,6 @@ jobs:
       - run: flutter pub get
       - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
       - run: flutter gen-l10n
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter test
       # Without the secret each build has another signature, so the previous one has to be uninstalled first.
       - name: Restore signing key
         env:
@@ -38,3 +36,8 @@ jobs:
         with:
           name: stickers-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+      # After the build, so that a failing test doesn't hold back the APK.
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        if: always()
+      - run: flutter test
+        if: always()

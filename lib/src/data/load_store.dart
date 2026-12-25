@@ -903,6 +903,52 @@ Future<void> addToPack(
   if (replaced != null) await deleteStickerFiles(replaced);
 }
 
+/// Moves [stickers] from the pack [from] to the end of the pack [to], and saves the packs.
+///
+/// Their files are copied first and only deleted once packs.json refers to the copies, so no sticker is lost if this
+/// fails or the app stops. Nothing changes if it throws.
+Future<void> moveStickers(List<Sticker> stickers, StickerPack from, StickerPack to) async {
+  if (from.animated != to.animated) throw ArgumentError("Static and animated stickers can't be mixed");
+  if (to.stickers.length + stickers.length > 30) throw ArgumentError("The pack would have more than 30 stickers");
+  await cleanUpFinished();
+  await Directory(to.directory).create(recursive: true);
+
+  final copies = <Sticker>[];
+  try {
+    for (final sticker in stickers) {
+      final name = "${to.stickers.length + copies.length}_${uid()}";
+      final base = "${to.directory}/$name";
+      final copy = Sticker("$base.webp", sticker.emojis, null);
+      // Added before its files exist, so they are deleted if copying fails.
+      copies.add(copy);
+      await File(sticker.source).copy(copy.source);
+      if (sticker.sound != null) copy.sound = await _copySound(sticker.sound!, base);
+      if (sticker.editorData != null) {
+        final data = await _copyEditorData(
+          sticker.editorData!,
+          base,
+          pathFor: (file) => "${to.id}/$name/$file",
+          root: packsDir,
+          absoluteAllowed: true,
+        );
+        if (data != null) copy.editorData = "$base.json";
+      }
+    }
+  } catch (_) {
+    await Future.wait(copies.map(deleteStickerFiles));
+    rethrow;
+  }
+
+  to.stickers.addAll(copies);
+  from.stickers.removeWhere(stickers.contains);
+  // Older versions used a sticker as tray icon.
+  if (stickers.any((sticker) => sticker.source == from.trayIcon)) from.trayIcon = null;
+  // Both packs change before the first save, so packs.json never holds a sticker twice or not at all.
+  await Future.wait([to.onEdit(), from.onEdit()]);
+  await Future.wait(stickers.map(deleteStickerFiles));
+  StickerPreviews.createAll([to]);
+}
+
 /// Makes a copy of [sound] the sound of [sticker], or removes it if it's null, and saves the packs.
 Future<void> setStickerSound(StickerPack pack, Sticker sticker, String? sound) async {
   await cleanUpFinished();

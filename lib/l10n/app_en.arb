@@ -209,6 +209,7 @@
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
   "reorderPacks": "Reorder packs",
+  "moveToPack": "Move to another pack",
   "exportSelected": "Export selected",
   "exportComplete": "Export complete",
   "includeEditData": "Include edit data",

@@ -147,6 +147,7 @@
   "deselectAll": "Desmarcar tudo",
   "reorderStickers": "Reordenar figurinhas",
   "reorderPacks": "Reordenar pacotes",
+  "moveToPack": "Mover para outro pacote",
   "exportSelected": "Exportar selecionadas",
   "exportComplete": "Exportação concluída",
   "includeEditData": "Incluir dados de edição",

@@ -150,6 +150,7 @@
   "deselectAll": "Снять выбор",
   "reorderStickers": "Изменить порядок стикеров",
   "reorderPacks": "Изменить порядок наборов",
+  "moveToPack": "Переместить в другой набор",
   "exportSelected": "Экспортировать выбранные",
   "exportComplete": "Экспорт завершён",
   "includeEditData": "Включить данные редактирования",

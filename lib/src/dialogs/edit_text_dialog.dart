@@ -63,6 +63,26 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
         final fontSize = widget.parent.text.fontSize * (FontsRegistry.sizeMultiplier(widget.parent.text.fontName) ?? 1);
         // Same padding as the text layer
         final backgroundPadding = fontSize * 0.25;
+        final outline = SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          clipBehavior: Clip.none,
+          child: Text(
+            widget.controller.text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              inherit: false,
+              fontSize: fontSize,
+              foreground: Paint()
+                ..strokeJoin = StrokeJoin.round
+                ..strokeCap = StrokeCap.round
+                ..color = widget.parent.text.outlineColor
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = widget.parent.text.outlineWidth,
+              fontFamily: widget.parent.text.fontName,
+            ),
+          ),
+        );
         final textField = Padding(
           padding: const EdgeInsets.all(24.0),
           child: Stack(
@@ -105,30 +125,9 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
               Padding(
                 padding: const EdgeInsets.only(right: 3.0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // Can be longer than the screen, like in the layer.
-                  Flexible(
-                    child: SingleChildScrollView(
-                      primary: false,
-                      physics: const NeverScrollableScrollPhysics(),
-                      clipBehavior: Clip.none,
-                      child: Text(
-                        widget.controller.text,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          inherit: false,
-                          fontSize: widget.parent.text.fontSize *
-                              (FontsRegistry.sizeMultiplier(widget.parent.text.fontName) ?? 1),
-                          foreground: Paint()
-                            ..strokeJoin = StrokeJoin.round
-                            ..strokeCap = StrokeCap.round
-                            ..color = widget.parent.text.outlineColor
-                            ..style = PaintingStyle.stroke
-                            ..strokeWidth = widget.parent.text.outlineWidth,
-                          fontFamily: widget.parent.text.fontName,
-                        ),
-                      ),
-                    ),
-                  ),
+                  // Can be longer than the screen, like in the layer. In portrait the height isn't limited, as it's
+                  // scrolled, where a Flexible isn't allowed.
+                  if (isHorizontal) Flexible(child: outline) else outline,
                 ]),
               ),
               EditableText(

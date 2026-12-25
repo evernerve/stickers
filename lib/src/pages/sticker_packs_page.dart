@@ -87,14 +87,10 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     );
 
     if (confirmed == true) {
-      final deleted = _selectedPacks.toList();
-      // Right away, as deleting the files takes a while, during which the list must not show them.
-      packs.removeWhere(deleted.contains);
-      _selectedPacks.clear();
-      if (mounted) setState(() {});
-      for (final pack in deleted) {
-        await deletePack(pack);
-      }
+      if (!mounted) return;
+      final deleting = deletePacksWithUndo(context, _selectedPacks.toList());
+      setState(_selectedPacks.clear);
+      await deleting;
     }
   }
 

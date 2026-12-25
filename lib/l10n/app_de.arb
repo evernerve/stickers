@@ -146,6 +146,8 @@
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "reorderStickers": "Sticker neu anordnen",
+    "stickersDeleted": "{count, plural, =1{Sticker gelöscht} other{{count} Sticker gelöscht}}",
+    "packsDeleted": "{count, plural, =1{Pack gelöscht} other{{count} Packs gelöscht}}",
     "exportSelected": "Ausgewählte exportieren",
     "exportComplete": "Export abgeschlossen",
     "includeEditData": "Bearbeitungsdaten einschließen",

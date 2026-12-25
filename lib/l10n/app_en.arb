@@ -208,6 +208,22 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "stickersDeleted": "{count, plural, =1{Sticker deleted} other{{count} stickers deleted}}",
+  "@stickersDeleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "packsDeleted": "{count, plural, =1{Sticker pack deleted} other{{count} sticker packs deleted}}",
+  "@packsDeleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "exportSelected": "Export selected",
   "exportComplete": "Export complete",
   "includeEditData": "Include edit data",

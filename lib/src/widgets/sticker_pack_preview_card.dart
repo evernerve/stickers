@@ -3,12 +3,11 @@ import 'dart:io';
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
-import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
-import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
+import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
@@ -132,10 +131,10 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                               builder: (context) => DeleteConfirmDialog(widget.pack.title),
                             ).then(
                               (value) async {
-                                if (value == true) {
-                                  packs.remove(widget.pack);
+                                if (value == true && context.mounted) {
+                                  final deleting = deletePacksWithUndo(context, [widget.pack]);
                                   widget.deleteCallback();
-                                  await deletePack(widget.pack);
+                                  await deleting;
                                 }
                               },
                             );

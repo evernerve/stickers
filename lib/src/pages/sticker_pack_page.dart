@@ -12,6 +12,7 @@ import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
+import 'package:stickers/src/dialogs/select_pack_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -125,6 +126,27 @@ class StickerPackPageState extends State<StickerPackPage> {
     }
   }
 
+  Future<void> _moveSelectedStickers() async {
+    if (_selectedIndices.isEmpty) return;
+    final selected = [for (final index in _selectedIndices.toList()..sort()) widget.pack.stickers[index]];
+    final target = await showDialog<StickerPack>(
+      context: context,
+      builder: (context) => SelectPackDialog(source: widget.pack, count: selected.length),
+    );
+    if (target == null) return;
+    try {
+      await moveStickers(selected, widget.pack, target);
+    } catch (e) {
+      debugPrint("Couldn't move stickers: $e");
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => ErrorDialog(title: AppLocalizations.of(context)!.error, message: "$e"),
+      );
+    }
+    if (mounted) setState(_selectedIndices.clear);
+  }
+
   Future<void> _deletePack() async {
     final value = await showDialog<bool>(
       context: context,
@@ -212,6 +234,11 @@ class StickerPackPageState extends State<StickerPackPage> {
                           tooltip: AppLocalizations.of(context)!.exportSelected,
                           icon: const Icon(Icons.share),
                           onPressed: _exportSelectedStickers,
+                        ),
+                        IconButton(
+                          tooltip: AppLocalizations.of(context)!.moveToPack,
+                          icon: const Icon(Icons.drive_file_move_outline),
+                          onPressed: packs.length < 2 ? null : _moveSelectedStickers,
                         ),
                         IconButton(
                           tooltip: AppLocalizations.of(context)!.delete,

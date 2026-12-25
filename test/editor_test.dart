@@ -232,9 +232,13 @@ void main() {
     await settle(tester);
     expect(find.byType(CropPage), findsNothing);
     await tester.tap(find.text("Save"));
-    await settle(tester);
-    await settle(tester);
+    // Each access to a file takes a turn.
+    for (var i = 0; i < 20 && find.byType(EditPage).evaluate().isNotEmpty; i++) {
+      await settle(tester);
+    }
     expect(tester.takeException(), isNull);
+    final texts = [for (final text in tester.widgetList<Text>(find.byType(Text))) text.data];
+    expect(find.byType(EditPage), findsNothing, reason: "$texts");
     final sticker = packs.single.stickers.single;
     expect(sticker.source, isNot(previous));
     expect(File(sticker.source).readAsBytesSync(), [1, 2, 3]);

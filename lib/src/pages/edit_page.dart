@@ -985,6 +985,7 @@ class _EditPageState extends State<EditPage> {
       if (canChange && (_editsExistingSticker || !_isPicture)) (Icons.content_cut, l10n.cutOut, _cutOut),
     ];
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final (icon, label, onPressed) in tools)
           Expanded(
@@ -999,7 +1000,13 @@ class _EditPageState extends State<EditPage> {
                   else
                     Icon(icon),
                   const SizedBox(height: 4),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
+                  Text(
+                    label,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, height: 1.2),
+                  ),
                 ],
               ),
             ),

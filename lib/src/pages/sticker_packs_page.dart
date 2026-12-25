@@ -153,6 +153,12 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                 ),
               ]
             : [
+                if (packs.isNotEmpty)
+                  IconButton(
+                    tooltip: AppLocalizations.of(context)!.searchStickers,
+                    onPressed: () => Navigator.of(context).pushNamed("/search").then((_) => update()),
+                    icon: const Icon(Icons.search),
+                  ),
                 IconButton(
                   tooltip: AppLocalizations.of(context)!.settings,
                   onPressed: () {

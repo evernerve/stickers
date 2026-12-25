@@ -146,6 +146,8 @@
   "selectAll": "Selecionar tudo",
   "deselectAll": "Desmarcar tudo",
   "reorderStickers": "Reordenar figurinhas",
+  "stickersDeleted": "{count, plural, =1{Figurinha excluída} other{{count} figurinhas excluídas}}",
+  "packsDeleted": "{count, plural, =1{Pacote excluído} other{{count} pacotes excluídos}}",
   "exportSelected": "Exportar selecionadas",
   "exportComplete": "Exportação concluída",
   "includeEditData": "Incluir dados de edição",

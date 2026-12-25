@@ -146,6 +146,7 @@
   "selectAll": "Tout sélectionner",
   "deselectAll": "Tout désélectionner",
   "reorderStickers": "Réorganiser les stickers",
+  "moveToPack": "Déplacer vers un autre pack",
   "exportSelected": "Exporter la sélection",
   "exportComplete": "Exportation terminée",
   "includeEditData": "Inclure les données d'édition",

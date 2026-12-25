@@ -17,11 +17,15 @@ class CropPage extends StatefulWidget {
   final String imagePath;
   final bool returnCrop;
 
+  /// Those a new sticker is tagged with at first.
+  final List<String>? emojis;
+
   const CropPage({
     required this.pack,
     required this.index,
     required this.imagePath,
     this.returnCrop = false,
+    this.emojis,
     super.key,
   });
 
@@ -242,6 +246,7 @@ class _CropPageState extends State<CropPage> {
             index: widget.index,
             mediaPath: output.path,
             returnResult: widget.returnCrop,
+            emojis: widget.emojis,
           ),
         );
       } finally {
@@ -282,6 +287,9 @@ class EditArguments {
   /// The sound of a new sticker.
   String? sound;
 
+  /// Those a new sticker is tagged with at first.
+  List<String>? emojis;
+
   EditArguments({
     required this.pack,
     required this.index,
@@ -290,5 +298,6 @@ class EditArguments {
     this.type = StickerMediaType.picture,
     this.returnResult = false,
     this.sound,
+    this.emojis,
   });
 }

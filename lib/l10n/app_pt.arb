@@ -146,6 +146,8 @@
   "selectAll": "Selecionar tudo",
   "deselectAll": "Desmarcar tudo",
   "reorderStickers": "Reordenar figurinhas",
+  "stickerKeyboardDescription": "Envie todas as suas figurinhas por um teclado, sem adicioná-las ao WhatsApp. Toque para ativá-lo e novamente para usá-lo",
+  "stickerKeyboard": "Teclado de figurinhas",
   "exportSelected": "Exportar selecionadas",
   "exportComplete": "Exportação concluída",
   "includeEditData": "Incluir dados de edição",

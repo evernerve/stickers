@@ -149,6 +149,8 @@
   "selectAll": "Выбрать все",
   "deselectAll": "Снять выбор",
   "reorderStickers": "Изменить порядок стикеров",
+  "stickerKeyboardDescription": "Отправляйте любые стикеры с клавиатуры, не добавляя их в WhatsApp. Нажмите, чтобы включить её, и ещё раз, чтобы переключиться",
+  "stickerKeyboard": "Клавиатура стикеров",
   "exportSelected": "Экспортировать выбранные",
   "exportComplete": "Экспорт завершён",
   "includeEditData": "Включить данные редактирования",

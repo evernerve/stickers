@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_name">Mes stickers</string>
+    <string name="keyboard_back">Revenir au clavier précédent</string>
+    <string name="keyboard_backspace">Effacer</string>
+    <string name="keyboard_most_used">Les plus utilisés</string>
+    <string name="keyboard_no_packs">Créez des packs de stickers dans l\'application pour les utiliser ici</string>
+    <string name="keyboard_no_stickers">Les stickers que vous envoyez le plus apparaîtront ici</string>
+    <string name="keyboard_not_accepted">Impossible d\'envoyer des stickers ici</string>
+    <string name="keyboard_not_sent">Le sticker n\'a pas pu être envoyé</string>
+</resources>

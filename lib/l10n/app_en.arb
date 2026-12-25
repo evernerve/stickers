@@ -208,6 +208,8 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "stickerKeyboardDescription": "Send all your stickers from a keyboard, without adding them to WhatsApp. Tap to enable it, then again to switch to it",
+  "stickerKeyboard": "Sticker keyboard",
   "exportSelected": "Export selected",
   "exportComplete": "Export complete",
   "includeEditData": "Include edit data",

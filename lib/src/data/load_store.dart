@@ -396,6 +396,8 @@ class TrashedPack {
     await _directory?.rename(pack.directory);
     packs.insert(min(_index, packs.length), pack);
     await savePacks(packs);
+    // They may have been deleted together with those of another pack.
+    StickerPreviews.createAll([pack]);
   }
 
   /// Deletes the files of the pack, and removes it from WhatsApp.

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_editor_common/image_editor_common.dart';
+import 'package:image_editor_platform_interface/image_editor_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker.dart';
@@ -94,6 +96,7 @@ void main() {
 
   /// Files are copied instead of being changed by Android.
   void mockAndroid() {
+    ImageEditorPlatform.instance = ImageEditorCommon();
     messenger.setMockMethodCallHandler(const MethodChannel("de.loicezt.stickers/methods"), (call) async {
       if (call.method == "encodeWebp") return Uint8List.fromList([1, 2, 3]);
       if (call.method != "removeBackground") return null;

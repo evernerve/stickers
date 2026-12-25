@@ -27,7 +27,6 @@ import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/pages/video_crop_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
-import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/video/overlay_video.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';

@@ -18,11 +18,16 @@ class CropPage extends StatefulWidget {
   final String imagePath;
   final bool returnCrop;
 
+  /// Whether to return the path of a file with the cropped image, which the caller must delete, instead of opening the
+  /// editor.
+  final bool returnFile;
+
   const CropPage({
     required this.pack,
     required this.index,
     required this.imagePath,
     this.returnCrop = false,
+    this.returnFile = false,
     super.key,
   });
 
@@ -108,15 +113,7 @@ class _CropPageState extends State<CropPage> {
     } catch (error) {
       debugPrint("Couldn't remove the background: $error");
       if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      final message = switch (BackgroundRemovalError.of(error)) {
-        BackgroundRemovalError.notReady => l10n.backgroundRemovalNotReady,
-        BackgroundRemovalError.noSubject => l10n.noSubjectFound,
-        BackgroundRemovalError.other => l10n.couldntRemoveBackground,
-      };
-      ScaffoldMessenger.of(context)
-        ..removeCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      showBackgroundRemovalError(context, error);
     } finally {
       if (mounted) setState(() => _removingBackground = false);
     }
@@ -246,7 +243,7 @@ class _CropPageState extends State<CropPage> {
                       child: FilledButton(
                         onPressed: _saving || _removingBackground || _imageSize == null ? null : _onDone,
                         child: Text(
-                          widget.returnCrop
+                          widget.returnCrop || widget.returnFile
                               ? AppLocalizations.of(context)!.saveCrop
                               : AppLocalizations.of(context)!.done,
                         ),
@@ -285,6 +282,14 @@ class _CropPageState extends State<CropPage> {
       );
       if (!mounted) return;
       final output = await saveTemp(cropped, "png");
+      if (widget.returnFile) {
+        if (mounted) {
+          Navigator.of(context).pop(output.path);
+        } else {
+          await output.delete();
+        }
+        return;
+      }
       final Object? result;
       try {
         if (!mounted) return;
@@ -315,6 +320,19 @@ class _CropPageState extends State<CropPage> {
       if (mounted) setState(() => _saving = false);
     }
   }
+}
+
+/// Explains why [removeBackground] threw [error].
+void showBackgroundRemovalError(BuildContext context, Object error) {
+  final l10n = AppLocalizations.of(context)!;
+  final message = switch (BackgroundRemovalError.of(error)) {
+    BackgroundRemovalError.notReady => l10n.backgroundRemovalNotReady,
+    BackgroundRemovalError.noSubject => l10n.noSubjectFound,
+    BackgroundRemovalError.other => l10n.couldntRemoveBackground,
+  };
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 enum StickerMediaType {

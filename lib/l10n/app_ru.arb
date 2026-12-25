@@ -149,6 +149,8 @@
   "selectAll": "Выбрать все",
   "deselectAll": "Снять выбор",
   "reorderStickers": "Изменить порядок стикеров",
+  "restoreBackground": "Вернуть фон",
+  "crop": "Обрезать",
   "reorderPacks": "Изменить порядок наборов",
   "moveToPack": "Переместить в другой набор",
   "stickersDeleted": "{count, plural, =1{Стикер удалён} other{Удалено стикеров: {count}}}",

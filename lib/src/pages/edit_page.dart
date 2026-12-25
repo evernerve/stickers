@@ -11,6 +11,7 @@ import 'package:image_editor/image_editor.dart';
 import 'package:matrix_gesture_detector/matrix_gesture_detector.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/checker_painter.dart';
+import 'package:stickers/src/data/background_removal.dart';
 import 'package:stickers/src/data/editor_data.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_render.dart';
@@ -69,7 +70,14 @@ class EditPage extends StatefulWidget {
 }
 
 class _EditPageState extends State<EditPage> {
-  late final File _source;
+  late File _source;
+
+  /// What [_source] was before its background was removed, to restore it.
+  File? _sourceWithBackground;
+  bool _isRemovingBackground = false;
+
+  /// Files that [_source] was changed to, which are deleted at the end.
+  final _temporarySources = <File>[];
   Size imageSize = const Size(0, 0);
   bool _drawing = false;
   Color _brushColor = Colors.white;
@@ -103,6 +111,7 @@ class _EditPageState extends State<EditPage> {
 
   /// The layers when the editor was opened, as they are saved.
   String? _initialLayers;
+  late final String _initialSource;
   final List<EditorLayer> _layers = [];
 
   Iterable<EditorText> get _texts => _layers.whereType<TextLayer>().map((layer) => layer.text);
@@ -123,6 +132,7 @@ class _EditPageState extends State<EditPage> {
       // Without usable editor data, the sticker itself is the background.
       _source = File(widget.mediaPath ?? widget.pack.stickers[widget.index].source);
     }
+    _initialSource = _source.path;
     _isWebpVideo = widget.mediaType == StickerMediaType.video &&
         _source.path.toLowerCase().endsWith('.webp');
     if (widget.mediaType == StickerMediaType.video && !_isWebpVideo) {
@@ -186,10 +196,68 @@ class _EditPageState extends State<EditPage> {
 
   /// Whether the sticker can't be changed now, because it's being exported or its sound is being recorded or
   /// trimmed.
-  bool get _isBusy => _exporting || _playback.isRecording.value || _playback.isTrimming.value;
+  bool get _isBusy =>
+      _exporting || _isRemovingBackground || _playback.isRecording.value || _playback.isTrimming.value;
 
   /// Tray icons have no sound or emojis, and neither do the stickers imported together.
   bool get _isInPack => !widget.returnResult && widget.index != trayIndex;
+
+  /// Videos can only be cropped before they are made into stickers.
+  bool get _canEditBackground => widget.mediaType == StickerMediaType.picture && isSupportedImage(_source.path);
+
+  void _changeSource(File file) {
+    _temporarySources.add(file);
+    _source = file;
+  }
+
+  Future<void> _cropBackground() async {
+    final path = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => CropPage(
+          pack: widget.pack,
+          index: widget.index,
+          imagePath: _source.path,
+          returnFile: true,
+        ),
+      ),
+    );
+    if (path == null) return;
+    if (!mounted) {
+      File(path).delete().ignore();
+      return;
+    }
+    setState(() {
+      _changeSource(File(path));
+      // It would undo the crop too.
+      _sourceWithBackground = null;
+    });
+  }
+
+  Future<void> _toggleBackground() async {
+    final previous = _sourceWithBackground;
+    if (previous != null) {
+      setState(() {
+        _source = previous;
+        _sourceWithBackground = null;
+      });
+      return;
+    }
+    setState(() => _isRemovingBackground = true);
+    try {
+      final cutout = await removeBackground(_source.path);
+      if (!mounted) {
+        cutout.file.delete().ignore();
+        return;
+      }
+      _sourceWithBackground = _source;
+      _changeSource(cutout.file);
+    } catch (error) {
+      debugPrint("Couldn't remove the background: $error");
+      if (mounted) showBackgroundRemovalError(context, error);
+    } finally {
+      if (mounted) setState(() => _isRemovingBackground = false);
+    }
+  }
 
   Future<void> _setSound(String? path) async {
     setState(() => _sound = path);
@@ -202,6 +270,10 @@ class _EditPageState extends State<EditPage> {
     _emojis.dispose();
     _encodingProgress.dispose();
     _controller?.dispose();
+    // Those of the sticker that was saved were copied.
+    for (final file in _temporarySources) {
+      file.delete().ignore();
+    }
     super.dispose();
   }
 
@@ -362,20 +434,56 @@ class _EditPageState extends State<EditPage> {
 
             var editButtons = Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _isBusy ? null : _addText,
-                      label: Text(AppLocalizations.of(context)!.addText),
-                      icon: Icon(Icons.format_size),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: _isBusy ? null : _addText,
+                          label: Text(AppLocalizations.of(context)!.addText),
+                          icon: Icon(Icons.format_size),
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: drawButton,
+                      ),
+                    ],
+                  ),
+                  if (_canEditBackground && !_drawing)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: _isBusy ? null : _cropBackground,
+                            label: Text(AppLocalizations.of(context)!.crop),
+                            icon: const Icon(Icons.crop),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: _isBusy ? null : _toggleBackground,
+                            label: Text(
+                              _sourceWithBackground == null
+                                  ? AppLocalizations.of(context)!.removeBackground
+                                  : AppLocalizations.of(context)!.restoreBackground,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            icon: _isRemovingBackground
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.auto_fix_high),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: drawButton,
-                  ),
                 ],
               ),
             );
@@ -437,7 +545,7 @@ class _EditPageState extends State<EditPage> {
                                 if (_isWebpVideo)
                                   StickerView(path: _source.path, playback: _playback)
                                 else if (widget.mediaType == StickerMediaType.picture)
-                                  Image.file(_source)
+                                  Image.file(_source, gaplessPlayback: true)
                                 else if (_controller != null && _controller!.value.isInitialized)
                                   Center(
                                     child: AspectRatio(
@@ -722,7 +830,7 @@ class _EditPageState extends State<EditPage> {
     // It must have some, so it keeps the previous or default ones.
     final emojis = _emojis.text.isEmpty ? null : _emojis.text.characters.toList();
     try {
-      if (replace && jsonEncode(_normalizedLayers) == _initialLayers) {
+      if (replace && _source.path == _initialSource && jsonEncode(_normalizedLayers) == _initialLayers) {
         // Encoding the same image again would take time and make it worse.
         final sticker = widget.pack.stickers[widget.index];
         if (emojis != null) sticker.emojis = emojis;

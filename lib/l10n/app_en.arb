@@ -208,6 +208,8 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "restoreBackground": "Restore background",
+  "crop": "Crop",
   "reorderPacks": "Reorder packs",
   "moveToPack": "Move to another pack",
   "stickersDeleted": "{count, plural, =1{Sticker deleted} other{{count} stickers deleted}}",

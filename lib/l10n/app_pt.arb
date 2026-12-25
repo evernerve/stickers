@@ -146,6 +146,8 @@
   "selectAll": "Selecionar tudo",
   "deselectAll": "Desmarcar tudo",
   "reorderStickers": "Reordenar figurinhas",
+  "restoreBackground": "Restaurar o fundo",
+  "crop": "Cortar",
   "reorderPacks": "Reordenar pacotes",
   "moveToPack": "Mover para outro pacote",
   "stickersDeleted": "{count, plural, =1{Figurinha excluída} other{{count} figurinhas excluídas}}",

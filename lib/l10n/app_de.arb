@@ -146,6 +146,8 @@
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "reorderStickers": "Sticker neu anordnen",
+    "restoreBackground": "Hintergrund zurück",
+    "crop": "Zuschneiden",
     "reorderPacks": "Packs neu anordnen",
     "moveToPack": "In ein anderes Pack verschieben",
     "stickersDeleted": "{count, plural, =1{Sticker gelöscht} other{{count} Sticker gelöscht}}",

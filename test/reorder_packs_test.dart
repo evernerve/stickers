@@ -44,8 +44,8 @@ void main() {
     final rowHeight = tester.getCenter(find.text("Second")).dy - tester.getCenter(find.text("First")).dy;
     final gesture = await tester.startGesture(tester.getCenter(find.byIcon(Icons.drag_handle).first));
     await tester.pump(const Duration(milliseconds: 100));
-    for (var i = 0; i < 5; i++) {
-      await gesture.moveBy(Offset(0, rowHeight * .3));
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(Offset(0, rowHeight * .25));
       await tester.pump(const Duration(milliseconds: 100));
     }
     await gesture.up();

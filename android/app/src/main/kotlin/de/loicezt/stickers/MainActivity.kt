@@ -207,6 +207,26 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "removeBackground" -> {
+                    val args = call.arguments as Map<*, *>
+                    val source = File(args["source"] as String)
+                    val target = File(args["target"] as String)
+                    scope.launch {
+                        try {
+                            BackgroundRemoval.removeBackground(source, target)
+                            result.success(null)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: BackgroundRemoval.ModelUnavailableException) {
+                            result.error("MODEL_UNAVAILABLE", e.message, null)
+                        } catch (e: BackgroundRemoval.NoSubjectException) {
+                            result.error("NO_SUBJECT", e.message, null)
+                        } catch (e: Exception) {
+                            result.error("REMOVAL_FAILED", e.message, null)
+                        }
+                    }
+                }
+
                 "cancelOverlay" -> {
                     overlayAndEncode.cancel()
                     result.success(null)

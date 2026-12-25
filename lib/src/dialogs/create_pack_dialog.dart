@@ -105,6 +105,7 @@ class _CreatePackDialogState extends State<CreatePackDialog> {
               [],
               "0",
               _animated,
+              created: DateTime.now(),
             ));
             Navigator.of(context).pop();
           },

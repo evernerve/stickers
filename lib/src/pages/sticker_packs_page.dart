@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/load_store.dart';
+import 'package:stickers/src/data/pack_order.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/create_pack_dialog.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
@@ -31,6 +32,9 @@ class StickerPacksPageState extends State<StickerPacksPage> {
   final GlobalKey<NestedScrollViewState> _nestedKey = GlobalKey<NestedScrollViewState>();
 
   bool _isReorderMode = false;
+
+  /// The packs in the order they are shown in.
+  List<StickerPack> _shown = [];
 
   bool get _isSelectionMode => _selectedPacks.isNotEmpty;
 
@@ -65,7 +69,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
       _selectedPacks
         ..clear()
         // Some packs may have been deleted since the list was built.
-        ..addAll(indices.where((i) => i < packs.length).map((i) => packs[i]));
+        ..addAll(indices.where((i) => i < _shown.length).map((i) => _shown[i]));
       if (wasEmpty && _selectedPacks.isNotEmpty) {
         revealAppBar(_nestedKey);
       }
@@ -78,6 +82,65 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     if (newIndex == oldIndex) return;
     setState(() => packs.insert(newIndex, packs.removeAt(oldIndex)));
     savePacks(packs);
+  }
+
+  void _startReordering() {
+    // The other orders can't be changed by dragging.
+    settings.packOrder.value = PackOrder.manual;
+    settings.packOrderReversed.value = false;
+    setState(() => _isReorderMode = true);
+    revealAppBar(_nestedKey);
+  }
+
+  Future<void> _addSelectedToWhatsapp() async {
+    // As they are shown, which is the order the user expects to be asked in.
+    final selected = _shown.where(_selectedPacks.contains).toList();
+    setState(_selectedPacks.clear);
+    await sendPacksToWhatsapp(context, selected);
+  }
+
+  Future<void> _removeSelectedFromWhatsapp() async {
+    final isRemoved = await removePacksFromWhatsapp(context, _selectedPacks.toList());
+    if (isRemoved && mounted) setState(_selectedPacks.clear);
+  }
+
+  Widget _buildSortMenu() {
+    final l10n = AppLocalizations.of(context)!;
+    final order = settings.packOrder.value;
+    final isReversed = settings.packOrderReversed.value;
+    return PopupMenuButton<VoidCallback>(
+      tooltip: l10n.sortPacks,
+      icon: const Icon(Icons.sort),
+      onSelected: (action) => action(),
+      itemBuilder: (context) => [
+        for (final (value, label) in [
+          (PackOrder.manual, l10n.sortManual),
+          (PackOrder.title, l10n.sortTitle),
+          (PackOrder.created, l10n.sortCreated),
+          (PackOrder.modified, l10n.sortModified),
+          (PackOrder.count, l10n.sortCount),
+        ])
+          CheckedPopupMenuItem(
+            value: () => setState(() => settings.packOrder.value = value),
+            checked: order == value,
+            child: Text(label),
+          ),
+        const PopupMenuDivider(),
+        CheckedPopupMenuItem(
+          value: () => setState(() => settings.packOrderReversed.value = !isReversed),
+          checked: isReversed,
+          child: Text(l10n.sortReversed),
+        ),
+        PopupMenuItem(
+          value: _startReordering,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.swap_vert),
+            title: Text(l10n.reorderPacks),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _exportSelectedPacks() async {
@@ -110,6 +173,8 @@ class StickerPacksPageState extends State<StickerPacksPage> {
 
   @override
   Widget build(BuildContext context) {
+    _shown = sortPacks(packs, settings.packOrder.value, reversed: settings.packOrderReversed.value);
+    final isCompact = settings.compactPacks.value;
     final bool allSelected = packs.isNotEmpty && _selectedPacks.length == packs.length;
 
     return PopScope(
@@ -156,14 +221,26 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   },
                 ),
                 IconButton(
-                  tooltip: AppLocalizations.of(context)!.exportSelected,
-                  icon: const Icon(Icons.share),
-                  onPressed: _exportSelectedPacks,
-                ),
-                IconButton(
                   tooltip: AppLocalizations.of(context)!.delete,
                   icon: const Icon(Icons.delete),
                   onPressed: _deleteSelectedPacks,
+                ),
+                PopupMenuButton<VoidCallback>(
+                  onSelected: (action) => action(),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: _addSelectedToWhatsapp,
+                      child: Text(AppLocalizations.of(context)!.addToWhatsapp),
+                    ),
+                    PopupMenuItem(
+                      value: _removeSelectedFromWhatsapp,
+                      child: Text(AppLocalizations.of(context)!.removeFromWhatsapp),
+                    ),
+                    PopupMenuItem(
+                      value: _exportSelectedPacks,
+                      child: Text(AppLocalizations.of(context)!.exportSelected),
+                    ),
+                  ],
                 ),
               ]
             : _isReorderMode
@@ -181,16 +258,15 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                     onPressed: () => Navigator.of(context).pushNamed("/search").then((_) => update()),
                     icon: const Icon(Icons.search),
                   ),
-                IconButton(
-                  tooltip: AppLocalizations.of(context)!.reorderPacks,
-                  onPressed: packs.length < 2
-                      ? null
-                      : () {
-                          setState(() => _isReorderMode = true);
-                          revealAppBar(_nestedKey);
-                        },
-                  icon: const Icon(Icons.swap_vert),
-                ),
+                if (packs.isNotEmpty)
+                  IconButton(
+                    tooltip: isCompact
+                        ? AppLocalizations.of(context)!.cardView
+                        : AppLocalizations.of(context)!.listView,
+                    onPressed: () => setState(() => settings.compactPacks.value = !isCompact),
+                    icon: Icon(isCompact ? Icons.view_agenda_outlined : Icons.view_list),
+                  ),
+                if (packs.length > 1) _buildSortMenu(),
                 IconButton(
                   tooltip: AppLocalizations.of(context)!.settings,
                   onPressed: () {
@@ -273,22 +349,25 @@ class StickerPacksPageState extends State<StickerPacksPage> {
             ? _buildReorderList()
             : DragSelectRegion(
                 selection: () => {
-                  for (int i = 0; i < packs.length; i++)
-                    if (_selectedPacks.contains(packs[i])) i,
+                  for (final (i, pack) in _shown.indexed)
+                    if (_selectedPacks.contains(pack)) i,
                 },
                 onSelectionChanged: _setPackSelection,
                 child: ListView.separated(
                   separatorBuilder: (context, index) => Container(),
                   itemBuilder: (context, index) {
                     // The packs can change before the callbacks are called.
-                    final pack = packs[index];
+                    final pack = _shown[index];
                     return DragSelectItem(
                       index: index,
                       child: StickerPackPreviewCard(
+                        // Keeps the state of a pack when the order changes.
+                        key: ObjectKey(pack),
                         pack,
                         () {
                           setState(() {});
                         },
+                        isCompact: isCompact,
                         isSelectionMode: _isSelectionMode,
                         isSelected: _selectedPacks.contains(pack),
                         onToggleSelect: () => _togglePackSelection(pack),
@@ -296,7 +375,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                       ),
                     );
                   },
-                  itemCount: packs.length,
+                  itemCount: _shown.length,
                 ),
               ),
       ),

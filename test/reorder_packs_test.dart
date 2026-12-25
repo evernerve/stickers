@@ -38,6 +38,8 @@ void main() {
       for (final title in ["First", "Second", "Third"]) StickerPack(title, "a", title, [], "1", false),
     ];
     await tester.pumpWidget(app(const StickerPacksPage()));
+    await tester.tap(find.byIcon(Icons.sort));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.swap_vert));
     await tester.pumpAndSettle();
 

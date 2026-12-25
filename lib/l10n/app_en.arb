@@ -208,6 +208,38 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "stickerCount": "{count, plural, =1{1 sticker} other{{count} stickers}}",
+  "@stickerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cardView": "Show as cards",
+  "listView": "Show as list",
+  "sortReversed": "Reverse",
+  "sortCount": "Number of stickers",
+  "sortModified": "Date changed",
+  "sortCreated": "Date created",
+  "sortTitle": "Name",
+  "sortManual": "My order",
+  "sortPacks": "Sort",
+  "packsRemovedFromWhatsapp": "Removed from WhatsApp",
+  "packsAddedToWhatsapp": "{added} of {total} packs are in WhatsApp",
+  "@packsAddedToWhatsapp": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "addPacksDescription": "WhatsApp asks you to confirm each pack. Tap cancel there to stop. Packs that are already up to date are skipped.",
+  "removeFromWhatsappDescription": "The packs stay in this app, so you can add them again. WhatsApp may take a moment to update.",
+  "removeFromWhatsapp": "Remove from WhatsApp",
   "restoreBackground": "Restore background",
   "crop": "Crop",
   "reorderPacks": "Reorder packs",

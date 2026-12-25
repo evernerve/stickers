@@ -20,6 +20,9 @@ class StickerPackPreviewCard extends StatefulWidget {
   final VoidCallback? onToggleSelect;
   final VoidCallback? onLongPress;
 
+  /// Only shows the icon and title, to fit more packs on the screen.
+  final bool isCompact;
+
   const StickerPackPreviewCard(
     this.pack,
     this.deleteCallback, {
@@ -28,6 +31,7 @@ class StickerPackPreviewCard extends StatefulWidget {
     this.isSelected = false,
     this.onToggleSelect,
     this.onLongPress,
+    this.isCompact = false,
   });
 
   @override
@@ -81,9 +85,14 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
           children: [
             ListTile(
               title: Text(widget.pack.title),
+              visualDensity: widget.isCompact ? VisualDensity.compact : null,
               subtitle: Opacity(
                 opacity: .8,
-                child: Text(widget.pack.author),
+                child: Text(
+                  widget.isCompact
+                      ? AppLocalizations.of(context)!.stickerCount(stickers.length)
+                      : widget.pack.author,
+                ),
               ),
               leading: !hasValidTray
                   ? null
@@ -101,10 +110,10 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                       clipBehavior: Clip.antiAlias,
                       child: StickerThumbnail(
                         file: File(trayPath),
-                        targetSize: 48,
+                        targetSize: widget.isCompact ? 40 : 48,
                       ),
                     ),
-              trailing: widget.isSelectionMode
+              trailing: widget.isSelectionMode || widget.isCompact
                   ? null
                   : Row(
                       mainAxisSize: MainAxisSize.min,
@@ -144,49 +153,50 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                       ],
                     ),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onLongPress: widget.onLongPress,
-              onTap: widget.isSelectionMode ? widget.onToggleSelect : null,
-              child: IgnorePointer(
-                ignoring: widget.isSelectionMode,
-                child: Container(
-                  height: 100,
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemBuilder: (context, index) {
-                      final sticker = stickers[index];
-                      return Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Container(
-                          width: 84,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(defaultBorderRadius),
-                            boxShadow: [
-                              BoxShadow(
-                                offset: const Offset(1, 1),
-                                blurRadius: 3,
-                                color: Theme.of(context).brightness == Brightness.light
-                                    ? Colors.black26
-                                    : Colors.black12,
-                              ),
-                            ],
+            if (!widget.isCompact)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPress: widget.onLongPress,
+                onTap: widget.isSelectionMode ? widget.onToggleSelect : null,
+                child: IgnorePointer(
+                  ignoring: widget.isSelectionMode,
+                  child: Container(
+                    height: 100,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemBuilder: (context, index) {
+                        final sticker = stickers[index];
+                        return Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: Container(
+                            width: 84,
+                            height: 84,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(defaultBorderRadius),
+                              boxShadow: [
+                                BoxShadow(
+                                  offset: const Offset(1, 1),
+                                  blurRadius: 3,
+                                  color: Theme.of(context).brightness == Brightness.light
+                                      ? Colors.black26
+                                      : Colors.black12,
+                                ),
+                              ],
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: StickerThumbnail(
+                              file: File(sticker.source),
+                              targetSize: 84,
+                            ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: StickerThumbnail(
-                            file: File(sticker.source),
-                            targetSize: 84,
-                          ),
-                        ),
-                      );
-                    },
-                    itemCount: stickers.length,
+                        );
+                      },
+                      itemCount: stickers.length,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -194,7 +204,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
 
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.isCompact ? 3 : 8),
         child: OpenContainer(
           key: _containerKey,
           tappable: false,

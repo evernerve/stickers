@@ -25,7 +25,31 @@ class StickerPack {
   String? trayIcon;
 
   StickerPack(this.title, this.author, this.id, this.stickers, this.imageDataVersion, this.animated,
-      {this.trayIcon, this.publisherWebsite, this.licenseAgreementWebsite, this.privacyPolicyWebsite});
+      {this.trayIcon,
+      this.publisherWebsite,
+      this.licenseAgreementWebsite,
+      this.privacyPolicyWebsite,
+      DateTime? created,
+      DateTime? modified})
+      : _created = created,
+        _modified = modified;
+
+  DateTime? _created;
+  DateTime? _modified;
+
+  /// Estimated from the files for packs of older versions, which didn't store it.
+  DateTime get created => _created ??= _fileDates().firstOrNull ?? DateTime.now();
+
+  DateTime get modified => _modified ??= _fileDates().lastOrNull ?? created;
+
+  /// From the oldest to the newest.
+  List<DateTime> _fileDates() {
+    final stats = stickers.map((sticker) => FileStat.statSync(sticker.source));
+    return [
+      for (final stat in stats)
+        if (stat.type != FileSystemEntityType.notFound) stat.modified,
+    ]..sort();
+  }
 
   String get directory => "$packsDir/$id";
 
@@ -84,6 +108,7 @@ class StickerPack {
   /// Increments the version so WhatsApp picks up the changes, then saves the packs.
   Future<void> onEdit() {
     imageDataVersion = (int.parse(imageDataVersion) + 1).toString();
+    _modified = DateTime.now();
     return savePacks(packs);
   }
 
@@ -100,6 +125,8 @@ class StickerPack {
       "publisherWebsite": publisherWebsite,
       "privacyPolicyWebsite": privacyPolicyWebsite,
       "licenseAgreementWebsite": licenseAgreementWebsite,
+      "created": ?_created?.millisecondsSinceEpoch,
+      "modified": ?_modified?.millisecondsSinceEpoch,
     };
   }
 
@@ -118,8 +145,12 @@ class StickerPack {
       publisherWebsite: json["publisherWebsite"],
       privacyPolicyWebsite: json["privacyPolicyWebsite"],
       licenseAgreementWebsite: json["licenseAgreementWebsite"],
+      created: _parseDate(json["created"]),
+      modified: _parseDate(json["modified"]),
     );
   }
+
+  static DateTime? _parseDate(Object? json) => json is int ? DateTime.fromMillisecondsSinceEpoch(json) : null;
 
   /// Uses a copy of the sticker at [source] as tray icon, and saves the packs.
   Future<void> setTray(String source) async {

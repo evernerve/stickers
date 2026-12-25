@@ -10,6 +10,7 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/storage.dart';
+import 'package:stickers/src/dialogs/app_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/progress_dialog.dart';
 import 'package:stickers/src/globals.dart';
@@ -75,19 +76,25 @@ extension DirectoryCopy on Directory {
   }
 }
 
-/// Sends [pack] to WhatsApp, and explains what is wrong if that isn't possible.
-Future<void> sendToWhatsapp(StickerPack pack) async {
-  final l10n = AppLocalizations.of(navigatorKey.currentContext!)!;
+/// Whether a pack is in WhatsApp after sending it.
+enum SendResult { added, cancelled, failed }
+
+/// Sends [pack] to WhatsApp, which asks the user to confirm. The result comes with what is wrong if it failed.
+Future<(SendResult, String?)> _trySendToWhatsapp(StickerPack pack, AppLocalizations l10n) async {
   final String message;
+  // It can be edited meanwhile.
+  final version = pack.imageDataVersion;
   try {
     await pack.sendToWhatsapp();
-    return;
+    settings.setSentVersion(pack.id, version);
+    return (SendResult.added, null);
   } on WhatsappStickersAlreadyAddedException {
     // Not really an error
-    return;
+    settings.setSentVersion(pack.id, version);
+    return (SendResult.added, null);
   } on WhatsappStickersCancelledException {
     // The user decided to cancel - no need to inform
-    return;
+    return (SendResult.cancelled, null);
   } on WhatsappStickersInvalidPackException catch (e) {
     debugPrint(e.toString());
     message = describePackIssues(l10n, e.issues);
@@ -105,12 +112,109 @@ Future<void> sendToWhatsapp(StickerPack pack) async {
     debugPrint("$e\n$st");
     message = e.toString();
   }
+  return (SendResult.failed, message);
+}
+
+/// Sends [pack] to WhatsApp, and explains what is wrong if that isn't possible.
+Future<void> sendToWhatsapp(StickerPack pack) async {
+  final l10n = AppLocalizations.of(navigatorKey.currentContext!)!;
+  final (_, message) = await _trySendToWhatsapp(pack, l10n);
   final context = navigatorKey.currentContext;
-  if (context == null || !context.mounted) return;
+  if (message == null || context == null || !context.mounted) return;
   showDialog(
     context: context,
     builder: (_) => ErrorDialog(title: l10n.couldnTAddStickerPack, message: message),
   );
+}
+
+const _whatsappChannel = MethodChannel("whatsapp_stickers_plus");
+
+/// Whether WhatsApp has [pack] as it is now.
+Future<bool> _isUpToDateInWhatsapp(StickerPack pack) async {
+  if (settings.sentVersion(pack.id) != pack.imageDataVersion) return false;
+  try {
+    return await _whatsappChannel.invokeMethod<bool>("isStickerPackInstalled", {"identifier": pack.id}) ?? false;
+  } catch (e) {
+    debugPrint("Couldn't check if ${pack.id} is in WhatsApp: $e");
+    return false;
+  }
+}
+
+/// Sends [toSend] to WhatsApp one after the other, as it only takes one at a time, until the user cancels one.
+///
+/// Doing it again continues with the rest, as packs that WhatsApp already has are skipped.
+Future<void> sendPacksToWhatsapp(BuildContext context, List<StickerPack> toSend) async {
+  final l10n = AppLocalizations.of(context)!;
+  final isConfirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AppDialog(
+      title: Text(l10n.addToWhatsapp),
+      content: Text(l10n.addPacksDescription),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        ElevatedButton(onPressed: () => Navigator.of(context).pop(true), child: Text(l10n.add)),
+      ],
+    ),
+  );
+  if (isConfirmed != true) return;
+
+  var added = 0;
+  final failures = <String>[];
+  for (final pack in toSend) {
+    if (await _isUpToDateInWhatsapp(pack)) {
+      added++;
+      continue;
+    }
+    final (result, message) = await _trySendToWhatsapp(pack, l10n);
+    if (result == SendResult.cancelled) break;
+    if (result == SendResult.added) added++;
+    if (message != null) {
+      failures.add("${pack.title}: $message");
+      // It would be the same for all of them.
+      if (message == l10n.whatsappNotInstalled) break;
+    }
+  }
+  final currentContext = navigatorKey.currentContext;
+  if (currentContext == null || !currentContext.mounted) return;
+  final summary = l10n.packsAddedToWhatsapp(added, toSend.length);
+  if (failures.isEmpty) {
+    ScaffoldMessenger.of(currentContext).showSnackBar(SnackBar(content: Text(summary)));
+  } else {
+    showDialog(
+      context: currentContext,
+      builder: (_) => ErrorDialog(title: summary, message: failures.join("\n\n")),
+    );
+  }
+}
+
+/// Removes [toRemove] from WhatsApp after asking the user, but keeps them in the app. Returns whether that was done.
+Future<bool> removePacksFromWhatsapp(BuildContext context, List<StickerPack> toRemove) async {
+  final l10n = AppLocalizations.of(context)!;
+  final isConfirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AppDialog(
+      title: Text(l10n.removeFromWhatsapp),
+      content: Text(l10n.removeFromWhatsappDescription),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        ElevatedButton(onPressed: () => Navigator.of(context).pop(true), child: Text(l10n.confirm)),
+      ],
+    ),
+  );
+  if (isConfirmed != true) return false;
+  var message = l10n.packsRemovedFromWhatsapp;
+  try {
+    for (final pack in toRemove) {
+      await WhatsappStickers.removeStickerPack(pack.id);
+      // So that it isn't skipped when it's added again.
+      settings.setSentVersion(pack.id, null);
+    }
+  } catch (e) {
+    debugPrint("Couldn't remove packs from WhatsApp: $e");
+    message = "$e";
+  }
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  return true;
 }
 
 /// Closes the page or dialog that contains [context], and what is above it.

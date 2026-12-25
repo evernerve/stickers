@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stickers/src/data/pack_order.dart';
 import 'package:stickers/src/data/sticker_encoding.dart';
 
 /// A single persisted user setting. Assigning [value] notifies listeners and
@@ -63,6 +65,26 @@ class Settings {
 
   /// How many milliseconds later than expected sounds are recorded. It's compensated for animated stickers.
   late final recordingLatency = _int("recordingLatency", 0);
+
+  late final packOrder = _enum("packOrder", PackOrder.values, PackOrder.manual);
+  late final packOrderReversed = _bool("packOrderReversed", false);
+
+  /// Whether packs are shown in rows without their stickers.
+  late final compactPacks = _bool("compactPacks", false);
+
+  /// The version of each pack that WhatsApp got last, by its id.
+  late final _sentVersions = Map<String, String>.from(jsonDecode(_prefs.getString("sentVersions") ?? "{}") as Map);
+
+  String? sentVersion(String packId) => _sentVersions[packId];
+
+  void setSentVersion(String packId, String? version) {
+    if (version == null) {
+      _sentVersions.remove(packId);
+    } else {
+      _sentVersions[packId] = version;
+    }
+    _prefs.setString("sentVersions", jsonEncode(_sentVersions));
+  }
 
   static const supportedLocales = ["en", "fr", "de", "ru", "pt"];
 

@@ -144,6 +144,14 @@ class StickerKeyboard : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (info != null && StickerSender.chooseType(StickerSender.acceptedTypes(info)) == null) {
+            // Only text can be entered here. Else the user would have no way to type after sending stickers.
+            mainThread.post {
+                if (info.packageName != packageName) toast(R.string.keyboard_not_accepted)
+                switchBack()
+            }
+            return
+        }
         val newVersion = library.version
         if (newVersion == version) {
             // The views are new after a change of the configuration.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_name">My stickers</string>
+    <string name="keyboard_back">Back to the previous keyboard</string>
+    <string name="keyboard_backspace">Backspace</string>
+    <string name="keyboard_most_used">Most used</string>
+    <string name="keyboard_no_packs">Create sticker packs in the app to use them here</string>
+    <string name="keyboard_no_stickers">The stickers you send most will be shown here</string>
+    <string name="keyboard_not_accepted">Stickers can\'t be sent here</string>
+    <string name="keyboard_not_sent">The sticker couldn\'t be sent</string>
+</resources>

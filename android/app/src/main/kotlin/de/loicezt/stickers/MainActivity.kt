@@ -1,11 +1,14 @@
 package de.loicezt.stickers
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.os.Process
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.NonNull
 import androidx.annotation.RequiresApi
@@ -207,6 +210,11 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "setUpKeyboard" -> {
+                    setUpKeyboard()
+                    result.success(null)
+                }
+
                 "cancelOverlay" -> {
                     overlayAndEncode.cancel()
                     result.success(null)
@@ -338,6 +346,16 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         sound?.onRequestPermissionsResult(requestCode, grantResults)
+    }
+
+    /** Lets the user switch to the sticker keyboard, or enable it first if it isn't yet. */
+    private fun setUpKeyboard() {
+        val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (manager.enabledInputMethodList.any { it.packageName == packageName }) {
+            manager.showInputMethodPicker()
+        } else {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
     }
 
     /** Returns whether [target] was created, which isn't the case if [source] isn't animated. */

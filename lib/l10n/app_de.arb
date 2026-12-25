@@ -166,6 +166,8 @@
     "noStickersFound": "Keine Sticker gefunden",
     "searchStickersHint": "Emoji, Stimmung oder Pack",
     "searchStickers": "Sticker suchen",
+    "stickerKeyboardDescription": "Sende alle deine Sticker über eine Tastatur, ohne sie zu WhatsApp hinzuzufügen. Tippe, um sie zu aktivieren, und dann erneut, um zu ihr zu wechseln",
+    "stickerKeyboard": "Sticker-Tastatur",
     "exportSelected": "Ausgewählte exportieren",
     "exportComplete": "Export abgeschlossen",
     "includeEditData": "Bearbeitungsdaten einschließen",

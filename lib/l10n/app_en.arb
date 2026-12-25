@@ -242,6 +242,8 @@
   "noStickersFound": "No stickers found",
   "searchStickersHint": "Emoji, mood or pack",
   "searchStickers": "Search stickers",
+  "stickerKeyboardDescription": "Send all your stickers from a keyboard, without adding them to WhatsApp. Tap to enable it, then again to switch to it",
+  "stickerKeyboard": "Sticker keyboard",
   "exportSelected": "Export selected",
   "exportComplete": "Export complete",
   "includeEditData": "Include edit data",

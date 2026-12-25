@@ -1,6 +1,9 @@
 
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
@@ -11,6 +14,7 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
 import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
+import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 import 'package:stickers/src/util.dart';
 
 class StickerPacksPage extends StatefulWidget {
@@ -25,6 +29,8 @@ class StickerPacksPage extends StatefulWidget {
 class StickerPacksPageState extends State<StickerPacksPage> {
   final Set<StickerPack> _selectedPacks = <StickerPack>{};
   final GlobalKey<NestedScrollViewState> _nestedKey = GlobalKey<NestedScrollViewState>();
+
+  bool _isReorderMode = false;
 
   bool get _isSelectionMode => _selectedPacks.isNotEmpty;
 
@@ -66,6 +72,14 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     });
   }
 
+  void _movePack(int oldIndex, int newIndex) {
+    // The index is the one before the pack is removed.
+    if (newIndex > oldIndex) newIndex--;
+    if (newIndex == oldIndex) return;
+    setState(() => packs.insert(newIndex, packs.removeAt(oldIndex)));
+    savePacks(packs);
+  }
+
   Future<void> _exportSelectedPacks() async {
     if (_selectedPacks.isEmpty) return;
     final includeEditData = await showDialog<bool>(
@@ -103,17 +117,19 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     final bool allSelected = packs.isNotEmpty && _selectedPacks.length == packs.length;
 
     return PopScope(
-      canPop: !_isSelectionMode,
+      canPop: !_isSelectionMode && !_isReorderMode,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (_isSelectionMode) {
           setState(() => _selectedPacks.clear());
+        } else if (_isReorderMode) {
+          setState(() => _isReorderMode = false);
         }
       },
       child: DefaultSliverActivity(
         resizeToAvoidBottomInset: false,
         nestedScrollViewKey: _nestedKey,
-        pinned: _isSelectionMode,
+        pinned: _isSelectionMode || _isReorderMode,
         leading: _isSelectionMode
             ? IconButton(
                 tooltip: AppLocalizations.of(context)!.cancel,
@@ -123,6 +139,8 @@ class StickerPacksPageState extends State<StickerPacksPage> {
             : null,
         title: _isSelectionMode
             ? AppLocalizations.of(context)!.selectedCount(_selectedPacks.length)
+            : _isReorderMode
+            ? AppLocalizations.of(context)!.reorderPacks
             : (AppLocalizations.of(context)?.pTitle ?? localizationUnavailable),
         actions: _isSelectionMode
             ? [
@@ -152,7 +170,25 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   onPressed: _deleteSelectedPacks,
                 ),
               ]
+            : _isReorderMode
+            ? [
+                IconButton(
+                  tooltip: AppLocalizations.of(context)!.done,
+                  icon: const Icon(Icons.check),
+                  onPressed: () => setState(() => _isReorderMode = false),
+                ),
+              ]
             : [
+                IconButton(
+                  tooltip: AppLocalizations.of(context)!.reorderPacks,
+                  onPressed: packs.length < 2
+                      ? null
+                      : () {
+                          setState(() => _isReorderMode = true);
+                          revealAppBar(_nestedKey);
+                        },
+                  icon: const Icon(Icons.swap_vert),
+                ),
                 IconButton(
                   tooltip: AppLocalizations.of(context)!.settings,
                   onPressed: () {
@@ -161,7 +197,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   icon: const Icon(Icons.settings),
                 ),
               ],
-        fab: _isSelectionMode
+        fab: _isSelectionMode || _isReorderMode
             ? null
             : Row(
                 mainAxisSize: MainAxisSize.min,
@@ -231,6 +267,8 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                   ],
                 ),
               )
+            : _isReorderMode
+            ? _buildReorderList()
             : DragSelectRegion(
                 selection: () => {
                   for (int i = 0; i < packs.length; i++)
@@ -260,6 +298,40 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                 ),
               ),
       ),
+    );
+  }
+
+  /// The packs in rows that are lower than the usual cards, to not have to drag them as far.
+  Widget _buildReorderList() {
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      itemCount: packs.length,
+      onReorderStart: (_) => HapticFeedback.lightImpact(),
+      onReorder: _movePack,
+      itemBuilder: (context, index) {
+        final pack = packs[index];
+        final trayPath = pack.trayIcon ?? pack.stickers.firstOrNull?.source;
+        return ReorderableDelayedDragStartListener(
+          index: index,
+          key: ObjectKey(pack),
+          child: ListTile(
+            leading: SizedBox.square(
+              dimension: 40,
+              child: trayPath != null && File(trayPath).existsSync()
+                  ? StickerThumbnail(file: File(trayPath), targetSize: 40)
+                  : null,
+            ),
+            title: Text(pack.title),
+            trailing: ReorderableDragStartListener(
+              index: index,
+              child: const Opacity(
+                opacity: .5,
+                child: Icon(Icons.drag_handle),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
